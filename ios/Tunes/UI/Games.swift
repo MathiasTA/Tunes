@@ -633,8 +633,9 @@ private struct ResultCard: View {
                     HStack(spacing: 8) {
                         Image(systemName: GameAudio.shared.playing ? "speaker.wave.2.fill" : "speaker.fill")
                             .symbolEffect(.variableColor.iterative, isActive: GameAudio.shared.playing)
-                        Text("Exit and keep listening to \(s.title)").lineLimit(1)
+                        Text("Exit and keep listening to \(s.title)").lineLimit(1).truncationMode(.tail)
                     }
+                    .padding(.horizontal, 14)
                     .font(.subheadline.weight(.bold)).frame(maxWidth: .infinity).frame(height: 44)
                     .background(.white.opacity(0.14), in: Capsule())
                 }
@@ -643,8 +644,8 @@ private struct ResultCard: View {
             HStack(spacing: 12) {
                 Image(systemName: result.won ? "star.circle.fill" : "music.note").font(.system(size: 40)).foregroundStyle(kind.colors[0])
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(result.headline).font(.title3.weight(.black))
-                    Text(result.detail).font(.subheadline).opacity(0.85)
+                    Text(result.headline).font(.title3.weight(.black)).lineLimit(2).minimumScaleFactor(0.8)
+                    Text(result.detail).font(.subheadline).opacity(0.85).lineLimit(3)
                 }
                 Spacer()
                 if daily && streak > 0 { Label("\(streak)", systemImage: "flame.fill").font(.headline).foregroundStyle(.orange) }
@@ -672,9 +673,9 @@ private struct ResultCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else if !result.marks.isEmpty {
                 HStack(spacing: 4) {
-                    ForEach(result.marks.indices, id: \.self) { i in RoundedRectangle(cornerRadius: 3).fill(result.marks[i]).frame(width: 16, height: 16) }
+                    MarksRow(marks: result.marks, size: 16)
                     if result.usedLifeline { Image(systemName: "lifepreserver").font(.caption).opacity(0.8) }
-                    Spacer()
+                    Spacer(minLength: 0)
                 }
             }
             if let keepGoingAction {
@@ -712,9 +713,7 @@ private struct ResultCard: View {
             if let run = result.run {
                 Text("\(run) \(result.runLabel)").font(.system(size: 30, weight: .heavy))
             } else if !result.marks.isEmpty {
-                HStack(spacing: 5) {
-                    ForEach(result.marks.indices, id: \.self) { i in RoundedRectangle(cornerRadius: 4).fill(result.marks[i]).frame(width: 26, height: 26) }
-                }
+                MarksRow(marks: result.marks, size: 26)
             }
             if result.usedLifeline { Label("Used a lifeline", systemImage: "lifepreserver").font(.system(size: 14, weight: .semibold)) }
             Text("Tunes · \(Date.now.formatted(date: .abbreviated, time: .omitted))").font(.system(size: 14, weight: .semibold)).opacity(0.7)
@@ -726,6 +725,29 @@ private struct ResultCard: View {
         let r = ImageRenderer(content: card)
         r.scale = 3
         return r.uiImage.map { Image(uiImage: $0) }
+    }
+}
+
+/// The little squares under a result. Past 10 they don't keep growing: the first ones fold into a "+N".
+private struct MarksRow: View {
+    let marks: [Color]
+    let size: CGFloat
+    static let limit = 10
+
+    var body: some View {
+        let shown = marks.count > Self.limit ? Array(marks.suffix(Self.limit - 1)) : marks
+        HStack(spacing: size * 0.25) {
+            if marks.count > Self.limit {
+                Text("+\(marks.count - shown.count)")
+                    .font(.system(size: size * 0.6, weight: .heavy)).monospacedDigit()
+                    .padding(.horizontal, size * 0.3).frame(height: size)
+                    .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: size * 0.2))
+            }
+            ForEach(shown.indices, id: \.self) { i in
+                RoundedRectangle(cornerRadius: size * 0.2).fill(shown[i]).frame(width: size, height: size)
+            }
+        }
+        .fixedSize()
     }
 }
 
@@ -1642,7 +1664,7 @@ private struct HigherLowerGame: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(s.title).font(.headline).lineLimit(2)
                 Text(s.artistLine).font(.caption).opacity(0.7).lineLimit(1)
-                Text("You've played this \(data.plays[s.id] ?? 0) times").font(.subheadline.weight(.heavy)).foregroundStyle(GameKind.higherLower.colors[0])
+                Text("You've played this \(Fmt.plural(data.plays[s.id] ?? 0, "time"))").font(.subheadline.weight(.heavy)).foregroundStyle(GameKind.higherLower.colors[0])
             }
             Spacer()
         }
@@ -1739,7 +1761,7 @@ private struct HigherLowerGame: View {
                 GameAudio.shared.fadeOut(2)
                 let run = score
                 var r = GameResult(won: won, headline: endless ? (right ? "Still going" : "Run over") : "\(score) in a row",
-                                   detail: right ? "You went the distance." : "It had \(b) plays.",
+                                   detail: right ? "You went the distance." : "It had \(Fmt.plural(b, "play")).",
                                    marks: (0..<min(score, 10)).map { _ in Color(hex: "#22C55E") } + (right ? [] : [Color(white: 0.3)]),
                                    bests: ["higherLowerBest": score],
                                    bucket: run >= 20 ? "20+" : (run >= 10 ? "10–19" : (run >= 6 ? "6–9" : (run >= 3 ? "3–5" : "0–2"))))
@@ -2919,6 +2941,8 @@ private struct BlitzGame: View {
     @State private var lastTick = 0
     private let length: Double = 60
     private let target = 10
+    @State private var finishTime: Double = 0
+    @State private var bestBefore = 0
     private var best: Int { AppModel.shared.prefs.data.counters["blitzBest"] ?? 0 }
 
     var body: some View {
@@ -2926,13 +2950,7 @@ private struct BlitzGame: View {
             if rounds.count < 4 {
                 NotEnough(text: "Song Blitz needs at least 4 downloaded songs.")
             } else if over {
-                VStack(spacing: 12) {
-                    Spacer()
-                    Text("\(right)").font(.system(size: 80, weight: .black, design: .rounded))
-                    Text(io.daily ? "right · the goal was \(target)" : "right in one minute").font(.title3.weight(.semibold)).opacity(0.8)
-                    if !io.daily { Text("Best: \(max(best, right))").font(.headline).foregroundStyle(.orange) }
-                    Spacer()
-                }
+                finishedView
             } else if let started {
                 playing(started)
             } else {
@@ -2941,6 +2959,30 @@ private struct BlitzGame: View {
         }
         .onAppear(perform: setup)
         .onDisappear { player?.stop() }
+    }
+
+    /// The end screen: your time when you hit the daily goal, how close you got if not, or your count in free play.
+    private var finishedView: some View {
+        let reached = right >= target
+        let big: String = io.daily ? (reached ? "\(Int(finishTime.rounded()))s" : "\(right)/\(target)") : "\(right)"
+        let line: String = io.daily
+            ? (reached ? "All \(target) right. Goal reached." : "\(target - right) short of the goal.")
+            : "right in one minute"
+        return VStack(spacing: 10) {
+            Spacer()
+            Text(big).font(.system(size: 80, weight: .black, design: .rounded)).monospacedDigit()
+                .foregroundStyle(io.daily && reached ? Color(hex: "#22C55E") : .white)
+            Text(line).font(.title3.weight(.semibold)).opacity(0.8)
+            if !io.daily {
+                if right > bestBefore && right > 0 {
+                    Text("New highscore").font(.headline).foregroundStyle(.orange)
+                } else {
+                    Text("Highscore: \(max(bestBefore, right))").font(.headline).opacity(0.7)
+                }
+            }
+            Spacer()
+        }
+        .multilineTextAlignment(.center)
     }
 
     private var startScreen: some View {
@@ -3023,6 +3065,7 @@ private struct BlitzGame: View {
         GameAudio.shared.stop()
         io.record("S")
         started = .now
+        bestBefore = best
         playCurrent()
         Task {
             while !over {
@@ -3069,6 +3112,7 @@ private struct BlitzGame: View {
     private func finish(live: Bool, reason: String?) {
         guard live else { return }
         let elapsed = started.map { min(length, Date.now.timeIntervalSince($0)) } ?? length
+        finishTime = elapsed
         over = true
         player?.stop()
         let won = io.daily ? right >= target : right >= target

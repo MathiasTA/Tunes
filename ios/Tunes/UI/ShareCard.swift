@@ -156,7 +156,7 @@ struct ShareCard: View {
         }
         HStack(spacing: 20) {
             if style.showGenre, let g = data.genres.first { stat("Top genre", g.name) }
-            if style.showStreak, data.streak.days > 1 { stat("Streak", "\(data.streak.days) days") }
+            if style.showStreak, data.streak.days > 1 { stat("Streak", "\(Fmt.plural(data.streak.days, "day"))") }
         }
     }
 

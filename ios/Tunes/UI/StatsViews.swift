@@ -70,7 +70,7 @@ struct StatsView: View {
                                     a.artist.picture(46)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(a.artist.name).foregroundStyle(.primary)
-                                        Text("\(Fmt.listening(a.seconds)) · \(a.plays) plays").font(.caption).foregroundStyle(.secondary)
+                                        Text("\(Fmt.listening(a.seconds)) · \(Fmt.plural(a.plays, "play"))").font(.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
                                     Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
@@ -78,7 +78,7 @@ struct StatsView: View {
                             }
                             .disabled(a.artist.id < 0)
                         }
-                        if artists.count > 5 { ShowMoreButton(expanded: $allArtists) }
+                        if artists.count > 5 { ShowMoreButton(expanded: $allArtists, total: artists.count) }
                     }
                 }
 
@@ -94,14 +94,14 @@ struct StatsView: View {
                                     Artwork(url: s.artworkURL, local: Paths.songArtwork(s.songID), size: 46, seed: s.songID)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(s.title).foregroundStyle(.primary).lineLimit(1)
-                                        Text("\(s.artist.name) · \(s.plays) plays").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                        Text("\(s.artist.name) · \(Fmt.plural(s.plays, "play"))").font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                     }
                                     Spacer()
                                     Text(Fmt.listening(s.seconds)).font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                         }
-                        if songs.count > 5 { ShowMoreButton(expanded: $allSongs) }
+                        if songs.count > 5 { ShowMoreButton(expanded: $allSongs, total: songs.count) }
                     }
                 }
 
@@ -228,7 +228,7 @@ struct SongStatsView: View {
                 if let l = recs.last { LabeledContent("Last played", value: l.start.formatted(.relative(presentation: .named))) }
                 if let e = entry { LabeledContent("Downloaded", value: e.addedAt.formatted(date: .abbreviated, time: .omitted)) }
                 let imported = recs.filter { $0.origin == .spotify }.count
-                if imported > 0 { LabeledContent("From Spotify history", value: "\(imported) plays") }
+                if imported > 0 { LabeledContent("From Spotify history", value: "\(Fmt.plural(imported, "play"))") }
             }
 .themedRow()
             Section {
@@ -347,7 +347,7 @@ struct ListeningCalendar: View {
         let top = app.stats.topSongs(recs, limit: 3)
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(day.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(.subheadline.weight(.semibold))
+                Text(Fmt.day(day, weekday: true)).font(.subheadline.weight(.semibold))
                 Spacer()
                 Text(seconds > 0 ? Fmt.listening(seconds) : "No music").font(.subheadline).foregroundStyle(.secondary)
             }
@@ -372,11 +372,12 @@ struct ListeningCalendar: View {
 /// "Show top 10" / "Show less" under a top-5 list.
 struct ShowMoreButton: View {
     @Binding var expanded: Bool
+    var total = 10
     @Environment(\.look) private var look
     var body: some View {
         Button { withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { expanded.toggle() } } label: {
             HStack(spacing: 4) {
-                Text(expanded ? "Show less" : "Show top 10")
+                Text(expanded ? "Show less" : (total >= 10 ? "Show top 10" : "Show all \(total)"))
                 Image(systemName: "chevron.down").rotationEffect(.degrees(expanded ? 180 : 0))
             }
             .font(.subheadline.weight(.semibold))

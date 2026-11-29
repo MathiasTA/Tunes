@@ -15,35 +15,38 @@ struct SettingsView: View {
                 Toggle(isOn: $prefs.data.offline) {
                     Label { VStack(alignment: .leading) { Text("Offline mode"); Text("Only show downloaded music").font(.caption).foregroundStyle(.secondary) } } icon: { Image(systemName: "airplane") }
                 }
-                NavigationLink { AppearanceView() } label: { Label("Appearance", systemImage: "paintbrush") }
-                NavigationLink { ConnectionsView() } label: { Label("Connections", systemImage: "link") }
-            } header: { Text("General") }
+                NavigationLink { AppearanceView() } label: { Label("Appearance & themes", systemImage: "paintbrush") }
+                NavigationLink { CustomizeHomeView() } label: { Label("Customize Home", systemImage: "house") }
+            }
 .themedRow()
-            Section {
+            Section("Playback") {
                 NavigationLink { SoundSettingsView() } label: { Label("Sound, EQ & crossfade", systemImage: "slider.vertical.3") }
-                Toggle(isOn: $prefs.data.lyricsEnabled) { Label("Show lyrics", systemImage: "quote.bubble") }
-            } header: { Text("Playback") } footer: {
-                Text("Show lyrics: adds the lyrics card under the player and lets Tunes look up lyrics online.")
+                Toggle(isOn: $prefs.data.lyricsEnabled) { Label("Lyrics", systemImage: "quote.bubble") }
+            }
+.themedRow()
+            Section("Feel") {
+                Toggle(isOn: $prefs.data.haptics) { Label("Haptics", systemImage: "hand.tap") }
+                Toggle(isOn: $prefs.data.gameSounds) { Label("Game sounds", systemImage: "gamecontroller") }
             }
 .themedRow()
             Section("Your music") {
                 NavigationLink { StorageView() } label: { Label("Storage & downloads", systemImage: "internaldrive") }
                 NavigationLink { BackupView() } label: { Label("Backup & import", systemImage: "externaldrive.badge.icloud") }
-                NavigationLink { CustomizeHomeView() } label: { Label("Customize Home", systemImage: "house") }
+                NavigationLink { ConnectionsView() } label: { Label("Connections & concerts", systemImage: "link") }
             }
 .themedRow()
             Section {
                 Toggle("Download only on Wi-Fi", isOn: $prefs.data.downloadWifiOnly)
-                Toggle("Play previews on mobile data", isOn: $prefs.data.previewsOnCellular)
+                Toggle("Previews on mobile data", isOn: $prefs.data.previewsOnCellular)
                 Toggle("Ask before loading artist extras", isOn: $prefs.data.askBeforeExtras)
             } header: { Text("Mobile data") } footer: {
-                Text("Download only on Wi-Fi: songs you download on mobile data wait in line and start when you're on Wi-Fi. Previews: the 30-second clips you hear when tapping a song you don't have. Artist extras: shows, similar artists and bio on artist pages; when this is on, they stay blurred on mobile data until you tap Load.")
+                Text("Downloads started on mobile data wait for Wi-Fi. Artist extras stay blurred on mobile data until you tap Load.")
             }
 .themedRow()
             Section {
                 Toggle("Backup download method", isOn: $prefs.data.allowRemoteExtraction)
             } header: { Text("Advanced") } footer: {
-                Text("If a song won't download, this lets Tunes ask a helper server for the audio link. Off by default.")
+                Text("If a song won't download, Tunes can ask a helper server for the audio link.")
             }
 .themedRow()
             Section("About") {
@@ -119,7 +122,7 @@ struct SoundSettingsView: View {
                 Toggle("Never crossfade inside albums", isOn: $prefs.data.noCrossfadeInAlbums)
                 Toggle("Smart transitions", isOn: $prefs.data.smartTransitions)
             } header: { Text("Transitions") } footer: {
-                Text("Smart transitions start the next song where the current one winds down, with the beats lined up, and blend them over a few bars. Used between songs from different albums (shuffle, mixes, playlists); albums always play gapless. Songs get their beat info when they're analyzed after downloading.")
+                Text("Smart transitions blend songs from different albums on the beat.")
             }
 .themedRow()
         }
@@ -311,7 +314,7 @@ struct BackupView: View {
                 Toggle("Include my pictures", isOn: $prefs.data.backupImages)
                 Toggle("Include songs from my files", isOn: $prefs.data.backupOwnFiles)
             } header: { Text("What to include") } footer: {
-                Text("Pictures: your profile photo, playlist cover photos and covers you changed. Turn off to keep backups small. Songs from my files: the audio of songs you imported from your phone, saved in a \"Tunes Imported Songs\" folder next to the backups. They can't be downloaded again, so leave this on unless you have them elsewhere. Downloaded songs are never included; they download again after a restore.")
+                Text("Songs from your files can't be downloaded again, so keep them in backups unless you have copies. Downloaded songs re-download after a restore.")
             }
 .themedRow()
             Section {
@@ -336,9 +339,9 @@ struct BackupView: View {
                     Button("Cancel", role: .destructive) { app.history.cancel() }
                 case .finished(let plays, let hours, let since, let unmatched):
                     VStack(alignment: .leading, spacing: 4) {
-                        Label("Imported \(plays) plays (\(Int(hours)) hours)", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        Label("Imported \(Fmt.plural(plays, "play")) (\(Int(hours)) hours)", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                         if let since { Text("Going back to \(since.formatted(date: .abbreviated, time: .omitted))").font(.caption) }
-                        if unmatched > 0 { Text("\(unmatched) plays couldn't be matched and were left out.").font(.caption).foregroundStyle(.secondary) }
+                        if unmatched > 0 { Text("\(Fmt.plural(unmatched, "play")) couldn't be matched and were left out.").font(.caption).foregroundStyle(.secondary) }
                     }
                     Button("Import more") { pick(.history) }
                 case .failed(let msg):
@@ -431,7 +434,7 @@ struct AppearanceView: View {
                 }
                 .padding(.vertical, 6)
             } header: { Text("Accent color") } footer: {
-                Text("Used for buttons, switches, progress bars and highlights all over the app. The rainbow circle picks any color you like.")
+                Text("Buttons, switches and highlights. The rainbow circle picks any color.")
             }
 .themedRow()
             Section {
@@ -451,7 +454,7 @@ struct AppearanceView: View {
                     Text(o.label).font(.subheadline.weight(.semibold)).fontDesign(o.design).fontWidth(o.width)
                 }
             } header: { Text("Style") } footer: {
-                Text("Player: Vinyl spins while playing, and you can drag the record backwards or forwards to rewind or skip ahead. Cassette turns its reels. Minimal shows big text. Lyrics first fills the screen with lyrics. Mini player: the bar above the tabs while music plays.")
+                Text("Drag the vinyl to rewind or skip ahead.")
             }
             .themedRow()
             Section {
@@ -492,16 +495,14 @@ struct AppearanceView: View {
                 }
                 Picker("Player background", selection: $prefs.data.playerBackground) { ForEach(PlayerBackground.allCases) { Text($0.label).tag($0) } }
             } header: { Text("Shapes & size") } footer: {
-                Text("Corners: how round cards, tiles and panels are. Artwork: the shape of song and album covers. Text size: makes all text in Tunes bigger or smaller. Player background: what's behind the full-screen player (a color taken from the cover, a blurred cover, or plain).")
+                Text("Player background is what's behind the full-screen player.")
             }
 .themedRow()
             Section {
                 Toggle("Tab bar labels", isOn: $prefs.data.tabLabels)
-                Toggle("Haptics", isOn: $prefs.data.haptics)
-                Toggle("Game sounds", isOn: $prefs.data.gameSounds)
                 Toggle("Animations", isOn: $prefs.data.animations)
             } header: { Text("Feel") } footer: {
-                Text("Tab bar labels: shows the words Home, Library and Stats under the icons at the bottom. Haptics: the small vibrations when you tap buttons, like a song, flip a switch or finish a download. Animations: turn off for instant screen changes with no sliding or fading.")
+                Text("Turn off animations for instant screen changes.")
             }
 .themedRow()
         }
@@ -706,7 +707,7 @@ struct AliveThemeOptions: View {
                         }), displayedComponents: .date)
                 }
             } header: { Text("Seasons") } footer: {
-                Text("Blossoms in spring, warm light in summer, falling leaves in autumn and snow in winter, with specials for New Year, Valentine's Day, Fastelavn, Easter, Sankt Hans, Halloween, Mortensaften, Advent and Christmas, Lucia, and your birthday. Only the day and month of your birthday are used.")
+                Text("Seasonal looks plus holidays and your birthday. Only the day and month are used.")
             }
             .themedRow()
         default:
@@ -1059,17 +1060,8 @@ struct ProfileView: View {
                     Text("While private, nothing you play is shared with connections. With the second switch on, it doesn't count in your stats or Wrapped either.")
                 }
 .themedRow()
-                Section("Quick settings") {
-                    Toggle(isOn: $prefs.data.offline) { Label("Offline mode", systemImage: "airplane") }
-                    Toggle(isOn: $prefs.data.downloadWifiOnly) { Label("Download only on Wi-Fi", systemImage: "wifi") }
-                    Toggle(isOn: $prefs.data.haptics) { Label("Haptics", systemImage: "hand.tap") }
-                }
-.themedRow()
                 Section {
-                    NavigationLink { ConnectionsView() } label: { Label("Connections", systemImage: "link") }
-                    NavigationLink { AppearanceView() } label: { Label("Appearance", systemImage: "paintbrush") }
-                    NavigationLink { BackupView() } label: { Label("Backup & import", systemImage: "externaldrive.badge.icloud") }
-                    NavigationLink { SettingsView() } label: { Label("All settings", systemImage: "gearshape") }
+                    NavigationLink { SettingsView() } label: { Label("Settings", systemImage: "gearshape") }
                 }
 .themedRow()
             }

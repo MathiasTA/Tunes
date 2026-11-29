@@ -504,7 +504,7 @@ struct QueueView: View {
             Menu {
                 Button("Off") { p.setSleep(minutes: nil) }
                 Button("End of song") { p.setSleepAtEndOfSong() }
-                ForEach([5, 15, 30, 45, 60, 90], id: \.self) { m in Button("\(m) minutes") { p.setSleep(minutes: m) } }
+                ForEach([5, 15, 30, 45, 60, 90], id: \.self) { m in Button("\(Fmt.plural(m, "minute"))") { p.setSleep(minutes: m) } }
             } label: {
                 controlLabel(p.sleepAt != nil ? "Sleep on" : (p.sleepAtEndOfSong ? "End of song" : "Sleep"), "moon.zzz", on: p.sleepAt != nil || p.sleepAtEndOfSong)
             }

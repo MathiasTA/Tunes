@@ -60,7 +60,7 @@ struct SongOfTheWeekCard: View {
     @Environment(AppModel.self) private var app
     var body: some View {
         if let s = app.stats.songOfTheWeek(), let e = app.library.entry(s.songID) {
-            BigSongCard(kicker: "Song of the week", song: e.song, subtitle: "\(s.plays) plays last week")
+            BigSongCard(kicker: "Song of the week", song: e.song, subtitle: "\(Fmt.plural(s.plays, "play")) last week")
         }
     }
 }
@@ -277,7 +277,7 @@ struct YourChartsView: View {
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text("\(e.plays) plays").font(.caption.monospacedDigit())
+                    Text("\(Fmt.plural(e.plays, "play"))").font(.caption.monospacedDigit())
                     Text("\(e.weeks) wk\(e.weeks == 1 ? "" : "s")").font(.caption2).foregroundStyle(.secondary)
                 }
             }
@@ -317,7 +317,7 @@ struct RankRace: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Your top 10 songs \(span). Tap a song to follow it.").font(.footnote).foregroundStyle(.secondary)
+            Text("Your top \(data.isEmpty || data.count >= 10 ? 10 : data.count) songs \(span). Tap a song to follow it.").font(.footnote).foregroundStyle(.secondary)
             if tooShort || data.isEmpty {
                 Text("The race starts after a couple of days of listening.").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 40)
             } else {
@@ -426,7 +426,7 @@ struct SongJourneyView: View {
                         .padding(.vertical, 30)
                 } else {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(selected.map { "Week of \($0.date.formatted(.dateTime.day().month(.abbreviated))) · #\($0.rank)" } ?? "Drag across to read a week")
+                        Text(selected.map { "Week of \(Fmt.shortDate($0.date)) · #\($0.rank)" } ?? "Drag across to read a week")
                             .font(.subheadline.weight(.semibold)).foregroundStyle(selected == nil ? .secondary : .primary)
                             .contentTransition(.numericText())
                         chart(ranked, peak: peak)
@@ -458,11 +458,11 @@ struct SongJourneyView: View {
             }
             if let f = first {
                 PointMark(x: .value("Week", f.0), y: .value("Rank", f.1)).foregroundStyle(.secondary).symbolSize(60)
-                    .annotation(position: .bottom) { Text("First").font(.caption2).foregroundStyle(.secondary) }
+                    .annotation(position: .bottom, overflowResolution: .init(x: .fit, y: .fit)) { Text("First").font(.caption2).foregroundStyle(.secondary) }
             }
             if let p = peak {
                 PointMark(x: .value("Week", p.0), y: .value("Rank", p.1)).foregroundStyle(look.accent).symbolSize(110)
-                    .annotation(position: .top) { Text("Peak #\(p.1)").font(.caption2.weight(.bold)).foregroundStyle(look.accent) }
+                    .annotation(position: .top, overflowResolution: .init(x: .fit, y: .fit)) { Text("Peak #\(p.1)").font(.caption2.weight(.bold)).foregroundStyle(look.accent) }
             }
             if let s = selected {
                 RuleMark(x: .value("Week", s.date)).foregroundStyle(.secondary.opacity(0.5))
@@ -580,7 +580,7 @@ struct RecapsView: View {
             if !weeks.isEmpty {
                 Section("Weeks") {
                     ForEach(weeks, id: \.start) { w in
-                        recapRow("Week of \(w.start.formatted(.dateTime.day().month(.abbreviated)))", stats.total(stats.records(in: w))) {
+                        recapRow("Week of \(Fmt.shortDate(w.start))", stats.total(stats.records(in: w))) {
                             app.openRecap(weekly: true, interval: w)
                         }
                     }

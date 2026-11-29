@@ -316,7 +316,7 @@ struct AlbumView: View {
                         Button { app.navigate(.artist(a)) } label: { Text(a.name).font(.headline).foregroundStyle(look.accent) }
                             .buttonStyle(.plain)
                     }
-                    Text([shown.recordType?.capitalized, shown.year, songs.isEmpty ? nil : "\(songs.count) songs", shown.genre]
+                    Text([shown.recordType?.capitalized, shown.year, songs.isEmpty ? nil : "\(Fmt.plural(songs.count, "song"))", shown.genre]
                         .compactMap { $0 }.joined(separator: " · "))
                         .font(.subheadline).foregroundStyle(.secondary)
                     HStack(spacing: 10) {

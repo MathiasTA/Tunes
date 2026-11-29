@@ -118,7 +118,7 @@ struct WrappedData {
         if topShare > 0.3 {
             personality = .init(title: "The Devotee", blurb: "One artist has your heart, and you're not hiding it.", icon: "heart.circle.fill")
         } else if artistCount >= 60 {
-            personality = .init(title: "The Explorer", blurb: "\(artistCount) artists. You never stop digging for something new.", icon: "safari.fill")
+            personality = .init(title: "The Explorer", blurb: "\(Fmt.plural(artistCount, "artist")). You never stop digging for something new.", icon: "safari.fill")
         } else if hour >= 22 || hour <= 3 {
             personality = .init(title: "The Night Owl", blurb: "Your music comes alive after dark.", icon: "moon.stars.fill")
         } else if hour >= 5 && hour <= 9 {
@@ -557,7 +557,7 @@ private struct BiggestDaySlide: View {
             Spacer()
             Kicker(text: "Your biggest day").appear(0.1)
             if let b = data.biggest {
-                Big(text: b.day.formatted(.dateTime.weekday(.wide).day().month(.wide))).appear(0.25)
+                Big(text: Fmt.day(b.day, weekday: true)).appear(0.25)
                 Text("\(Int(b.seconds / 60)) minutes of music in one day.").font(.title2.weight(.bold)).appear(0.5)
                 if let s = b.topSong {
                     HStack(spacing: 14) {
@@ -649,9 +649,9 @@ private struct TopArtistSlide: View {
                     .scaleEffect(spin ? 1 : 0.6)
                     .onAppear { withAnimation(.spring(response: 0.8, dampingFraction: 0.6).delay(0.2)) { spin = true } }
                 Big(text: a.artist.name).multilineTextAlignment(.center).appear(0.5)
-                Text("\(Fmt.listening(a.seconds)) together · \(a.plays) plays").font(.title3.weight(.semibold)).appear(0.7)
+                Text("\(Fmt.listening(a.seconds)) together · \(Fmt.plural(a.plays, "play"))").font(.title3.weight(.semibold)).appear(0.7)
                 if data.total > 0 {
-                    Text("That's \(Int(a.seconds / data.total * 100))% of everything you played.").opacity(0.85).appear(0.9)
+                    Text("That's \(max(1, Int(a.seconds / data.total * 100)))% of everything you played.").opacity(0.85).appear(0.9)
                 }
             }
             Spacer()
@@ -672,7 +672,7 @@ private struct TopSongsSlide: View {
                     Artwork(url: s.artworkURL, local: Paths.songArtwork(s.songID), size: i == 0 ? 72 : 52, seed: s.songID)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(s.title).font(i == 0 ? .title3.weight(.heavy) : .headline).lineLimit(1)
-                        Text("\(s.artist.name) · \(s.plays) plays").font(.caption).opacity(0.8).lineLimit(1)
+                        Text("\(s.artist.name) · \(Fmt.plural(s.plays, "play"))").font(.caption).opacity(0.8).lineLimit(1)
                     }
                 }
                 .appear(0.25 + Double(4 - i) * 0.25)
@@ -829,9 +829,9 @@ private struct StreakSlide: View {
         VStack(alignment: .leading, spacing: 16) {
             Spacer()
             Kicker(text: "Longest streak").appear(0.1)
-            Big(text: "\(data.streak.days) days in a row", size: 48).appear(0.2)
+            Big(text: "\(Fmt.plural(data.streak.days, "day")) in a row", size: 48).appear(0.2)
             if let s = data.streak.start {
-                Text("Starting \(s.formatted(.dateTime.day().month(.wide))). Not a single day without music.").font(.title3.weight(.semibold)).appear(0.4)
+                Text("Starting \(Fmt.day(s)). Not a single day without music.").font(.title3.weight(.semibold)).appear(0.4)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(22), spacing: 6), count: 10), alignment: .leading, spacing: 6) {
                 ForEach(0..<min(data.streak.days, 60), id: \.self) { i in
@@ -839,6 +839,9 @@ private struct StreakSlide: View {
                 }
             }
             .padding(.top, 8)
+            if data.streak.days > 60 {
+                Text("+ \(Fmt.plural(data.streak.days - 60, "more day"))").font(.headline).opacity(lit >= 60 ? 0.85 : 0)
+            }
             Spacer()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -923,52 +926,104 @@ private struct FactSlide: View {
     }
 }
 
-/// Your #1 song's rank line, drawn as it climbs to the top.
+/// Your #1 song's rank over the period: a smooth line with a soft fill, its best moment marked,
+/// and a caption that says what the line actually did.
 private struct JourneySlide: View {
     let data: WrappedData
     @State private var drawn: CGFloat = 0
 
+    /// What happened, in one sentence, from the real ranks.
+    static func caption(_ ranks: [Int]) -> String {
+        guard let start = ranks.first, let end = ranks.last, let best = ranks.min(), let worst = ranks.max() else { return "" }
+        if worst == 1 { return "It was #1 the whole way." }
+        if start == 1 && end == 1 { return "It slipped to #\(worst), then fought its way back to #1." }
+        if start == 1 { return "It started on top, dipped to #\(worst), and finished at #\(end)." }
+        if end == 1 && best == 1 { return "It started at #\(start) and climbed all the way to the top." }
+        if best == 1 { return "It climbed from #\(start) to #1, then settled at #\(end)." }
+        return "It peaked at #\(best), and still came out on top overall."
+    }
+
     var body: some View {
-        let points = data.journey.compactMap { p in p.rank.map { (p.date, $0) } }
-        let worst = max(points.map(\.1).max() ?? 10, 5)
+        let points = data.journey.compactMap { p in p.rank.map { (date: p.date, rank: $0) } }
+        let worst = max(points.map(\.rank).max() ?? 5, 5)
         VStack(alignment: .leading, spacing: 14) {
             Spacer()
             Kicker(text: "Your #1's journey").appear(0.1)
-            Big(text: data.topSongs.first?.title ?? "", size: 38).appear(0.3)
-            if let start = points.first?.1 {
-                Text(start == 1 ? "It was #1 from the start, and it never let go." : "It started at #\(start) and climbed all the way to the top.")
-                    .font(.title3.weight(.semibold)).appear(0.5)
-            }
+            Big(text: data.topSongs.first?.title ?? "", size: 38).lineLimit(2).minimumScaleFactor(0.6).appear(0.3)
+            Text(Self.caption(points.map(\.rank))).font(.title3.weight(.semibold)).appear(0.5)
             GeometryReader { g in
-                let w = g.size.width, h = g.size.height
-                let inner = max(1, w - 36)
+                let left: CGFloat = 40, right: CGFloat = 16, top: CGFloat = 14, bottom: CGFloat = 14
+                let w = max(1, g.size.width - left - right), h = max(1, g.size.height - top - bottom)
+                let y: (Int) -> CGFloat = { r in top + h * CGFloat(r - 1) / CGFloat(worst - 1) }
                 let pts: [CGPoint] = points.enumerated().map { i, p in
-                    CGPoint(x: 36 + (points.count > 1 ? inner * CGFloat(i) / CGFloat(points.count - 1) : inner / 2),
-                            y: h * CGFloat(p.1 - 1) / CGFloat(worst - 1))
+                    CGPoint(x: left + (points.count > 1 ? w * CGFloat(i) / CGFloat(points.count - 1) : w / 2), y: y(p.rank))
                 }
+                let line = Self.smooth(pts)
+                let peak = points.indices.min { points[$0].rank < points[$1].rank }
                 ZStack(alignment: .topLeading) {
+                    // Guide lines for #1 and the lowest rank.
                     ForEach([1, worst], id: \.self) { r in
-                        Text("#\(r)").font(.caption.weight(.heavy)).opacity(0.6)
-                            .position(x: 14, y: h * CGFloat(r - 1) / CGFloat(worst - 1))
+                        Path { p in p.move(to: CGPoint(x: left, y: y(r))); p.addLine(to: CGPoint(x: left + w, y: y(r))) }
+                            .stroke(style: StrokeStyle(lineWidth: 1, dash: [3, 5])).opacity(0.3)
+                        Text("#\(r)").font(.caption.weight(.heavy)).opacity(0.7)
+                            .position(x: 16, y: y(r))
                     }
-                    Path { p in
-                        guard let f = pts.first else { return }
-                        p.move(to: f)
-                        for q in pts.dropFirst() { p.addLine(to: q) }
+                    // Soft fill under the line.
+                    if let f = pts.first, let l = pts.last {
+                        Path { p in
+                            p.addPath(line)
+                            p.addLine(to: CGPoint(x: l.x, y: top + h))
+                            p.addLine(to: CGPoint(x: f.x, y: top + h))
+                            p.closeSubpath()
+                        }
+                            .fill(LinearGradient(colors: [.white.opacity(0.35), .white.opacity(0)], startPoint: .top, endPoint: .bottom))
+                            .opacity(drawn >= 1 ? 1 : 0)
                     }
-                    .trim(from: 0, to: drawn)
-                    .stroke(style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
-                    if let last = pts.last, drawn >= 1 {
-                        Circle().frame(width: 16, height: 16).position(last)
-                            .transition(.scale)
+                    line.trim(from: 0, to: drawn)
+                        .stroke(style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                    if drawn >= 1 {
+                        if let pk = peak, pk != pts.count - 1 {
+                            Circle().frame(width: 10, height: 10).position(pts[pk]).transition(.scale)
+                        }
+                        if let last = pts.last {
+                            Circle().fill(.white).frame(width: 16, height: 16)
+                                .overlay(Circle().stroke(.white.opacity(0.4), lineWidth: 6).scaleEffect(1.6))
+                                .position(last).transition(.scale)
+                        }
                     }
                 }
+                .animation(.easeOut(duration: 0.5), value: drawn)
             }
-            .frame(height: 220)
+            .frame(height: 210)
             .appear(0.6)
+            if let f = points.first, let l = points.last {
+                HStack {
+                    Text(Fmt.shortDate(f.date))
+                    Spacer()
+                    Text(Fmt.shortDate(l.date))
+                }
+                .font(.caption.weight(.bold)).opacity(0.7)
+                .padding(.leading, 40).padding(.trailing, 16)
+                .appear(0.7)
+            }
             Spacer()
         }
         .onAppear { withAnimation(.easeInOut(duration: 2.6).delay(0.8)) { drawn = 1 } }
+    }
+
+    /// A smooth curve through the points (Catmull-Rom), so the line flows instead of zig-zagging.
+    static func smooth(_ pts: [CGPoint]) -> Path {
+        Path { p in
+            guard let first = pts.first else { return }
+            p.move(to: first)
+            guard pts.count > 1 else { return }
+            for i in 0..<(pts.count - 1) {
+                let p0 = pts[max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[min(pts.count - 1, i + 2)]
+                let c1 = CGPoint(x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6)
+                let c2 = CGPoint(x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6)
+                p.addCurve(to: p2, control1: c1, control2: c2)
+            }
+        }
     }
 }
 

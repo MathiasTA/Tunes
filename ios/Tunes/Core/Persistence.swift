@@ -122,7 +122,22 @@ enum Fmt {
 
     static func bytes(_ b: Int64) -> String { ByteCountFormatter.string(fromByteCount: b, countStyle: .file) }
 
-    static func shortDate(_ d: Date) -> String { d.formatted(.dateTime.day().month(.abbreviated)) }
+    /// "3 Mar", or "3 Mar 2024" when it isn't this year.
+    static func shortDate(_ d: Date) -> String { day(d, wide: false) }
+
+    /// "22 January", with the year when it isn't this year ("22 January 2025"), optionally with the weekday.
+    static func day(_ d: Date, wide: Bool = true, weekday: Bool = false) -> String {
+        var f = Date.FormatStyle.dateTime.day().month(wide ? .wide : .abbreviated)
+        if weekday { f = f.weekday(.wide) }
+        if !Calendar.current.isDate(d, equalTo: .now, toGranularity: .year) { f = f.year() }
+        return d.formatted(f)
+    }
+
+    /// "1 play", "2 plays".
+    static func plural(_ n: Int, _ one: String, _ many: String? = nil) -> String {
+        "\(n.formatted()) \(n == 1 ? one : (many ?? one + "s"))"
+    }
+
 }
 
 extension Color {

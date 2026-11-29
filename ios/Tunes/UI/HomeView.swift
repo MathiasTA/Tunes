@@ -278,7 +278,7 @@ struct HomeView: View {
             return lib.followed.map { HomeItem(id: "ar\($0.id)", title: $0.name, subtitle: nil, art: .artist($0)) }
         case .onRepeat:
             return stats.topSongs(stats.records(.month), limit: 20)
-                .compactMap { st in lib.entry(st.songID).map { song($0.song, "\($0.song.artist.name) · \(st.plays) plays") } }
+                .compactMap { st in lib.entry(st.songID).map { song($0.song, "\($0.song.artist.name) · \(Fmt.plural(st.plays, "play"))") } }
         case .trending:
             return offline ? [] : trending.map { song($0) }
         case .newReleases:
@@ -287,7 +287,7 @@ struct HomeView: View {
             // Liked songs first, then your own playlists (pinned first, then most recently played).
             var list: [HomeItem] = []
             if !lib.liked.isEmpty {
-                list.append(HomeItem(id: "liked", title: "Liked songs", subtitle: "\(lib.liked.count) songs", art: .liked))
+                list.append(HomeItem(id: "liked", title: "Liked songs", subtitle: "\(Fmt.plural(lib.liked.count, "song"))", art: .liked))
             }
             let own = app.playlists.manual.sorted {
                 if $0.pinned != $1.pinned { return $0.pinned }
@@ -331,7 +331,7 @@ struct HomeView: View {
 
     private func subtitle(for p: Playlist) -> String {
         let names = Array(NSOrderedSet(array: p.songs.map(\.artist.name))).compactMap { $0 as? String }.prefix(3)
-        return names.isEmpty ? "\(p.songs.count) songs" : names.joined(separator: ", ")
+        return names.isEmpty ? "\(Fmt.plural(p.songs.count, "song"))" : names.joined(separator: ", ")
     }
 
     private func uniqueAlbums(_ songs: [Song]) -> [Album] {

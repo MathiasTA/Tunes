@@ -127,7 +127,7 @@ struct LibraryView: View {
                     LikedTile(size: 54)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Liked songs").font(.body.weight(.medium))
-                        Text("\(app.library.liked.count) songs").font(.caption).foregroundStyle(.secondary)
+                        Text("\(Fmt.plural(app.library.liked.count, "song"))").font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -236,9 +236,9 @@ struct PlaylistRow: View {
         let have = playlist.songs.filter { app.library.isDownloaded($0.id) }.count
         if app.prefs.data.offline { return "\(have) of \(playlist.songs.count) downloaded" }
         if !playlist.isManual, let r = playlist.refreshedAt {
-            return "\(playlist.songs.count) songs · updated \(r.formatted(.relative(presentation: .named)))"
+            return "\(Fmt.plural(playlist.songs.count, "song")) · updated \(r.formatted(.relative(presentation: .named)))"
         }
-        return "\(playlist.songs.count) songs"
+        return "\(Fmt.plural(playlist.songs.count, "song"))"
     }
 }
 
@@ -254,7 +254,7 @@ struct LikedSongsView: View {
             VStack(spacing: 12) {
                 LikedTile(size: 150)
                 Text("Liked songs").font(.title2.bold())
-                Text("\(songs.count) songs").foregroundStyle(.secondary)
+                Text("\(Fmt.plural(songs.count, "song"))").foregroundStyle(.secondary)
                 HStack(spacing: 10) {
                     PillButton(title: "Play", icon: "play.fill", prominent: true) { app.player.play(songs, context: "Liked songs", shuffled: false) }
                     PillButton(title: "Shuffle", icon: "shuffle") { app.player.play(songs, context: "Liked songs", shuffled: true) }
@@ -348,7 +348,7 @@ struct AddToPlaylistView: View {
                                 PlaylistTile(playlist: p, size: 44)
                                 VStack(alignment: .leading) {
                                     Text(p.name).foregroundStyle(.primary)
-                                    Text("\(p.songs.count) songs").font(.caption).foregroundStyle(.secondary)
+                                    Text("\(Fmt.plural(p.songs.count, "song"))").font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                         }

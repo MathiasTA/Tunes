@@ -277,7 +277,7 @@ final class AppModel {
     func openRecap(weekly: Bool, interval: DateInterval? = nil) {
         guard let i = interval ?? (weekly ? StatsStore.lastWeek() : StatsStore.lastMonth()) else { return }
         let name = weekly
-            ? "the week of \(i.start.formatted(.dateTime.day().month(.abbreviated)))"
+            ? "the week of \(Fmt.shortDate(i.start))"
             : i.start.formatted(.dateTime.month(.wide).year())
         wrappedRequest = WrappedRequest(interval: i, name: name, previousName: weekly ? "the week before" : "the month before")
         player.pause()

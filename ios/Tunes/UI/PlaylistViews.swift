@@ -95,7 +95,7 @@ struct PlaylistView: View {
                     ListDownloadProgress(songs: p.songs)
                     if downloadedCount == 0 && !p.songs.isEmpty {
                         Button { app.library.downloadAll(p.songs) } label: {
-                            Label("Download all \(p.songs.count) songs to play them", systemImage: "arrow.down.circle").font(.subheadline.weight(.semibold))
+                            Label("Download all \(Fmt.plural(p.songs.count, "song")) to play them", systemImage: "arrow.down.circle").font(.subheadline.weight(.semibold))
                         }
                     }
                     if let err = app.playlists.errors[p.id] {
@@ -187,7 +187,7 @@ struct PlaylistView: View {
             Button { exportFile = PlaylistExport.csv(p) } label: { Label("CSV file (works with Tunes & Exportify)", systemImage: "doc.text") }
             Button {
                 UIPasteboard.general.string = PlaylistExport.text(p)
-                app.show("Copied \(p.songs.count) songs")
+                app.show("Copied \(Fmt.plural(p.songs.count, "song"))")
             } label: { Label("Copy as text", systemImage: "doc.on.doc") }
         } label: { Label("Export playlist", systemImage: "square.and.arrow.up") }
         Button(role: .destructive) { app.playlists.delete(p.id); app.navigateBack() } label: { Label("Delete playlist", systemImage: "trash") }
@@ -249,13 +249,13 @@ struct PlaylistView: View {
 
     private func description(_ p: Playlist) -> String {
         switch p.kind {
-        case .manual: return "\(p.songs.count) songs"
+        case .manual: return "\(Fmt.plural(p.songs.count, "song"))"
         case .chart(let c):
             let when = p.refreshedAt.map { "updated \($0.formatted(.relative(presentation: .named)))" } ?? "updates when you're online"
-            return "\(c.sourceLabel) · \(p.songs.count) songs · \(when)"
+            return "\(c.sourceLabel) · \(Fmt.plural(p.songs.count, "song")) · \(when)"
         case .auto(let r):
             let when = p.refreshedAt.map { "updated \($0.formatted(.relative(presentation: .named)))" } ?? "not updated yet"
-            return "\(r.source.title) · \(p.songs.count) songs · \(when)"
+            return "\(r.source.title) · \(Fmt.plural(p.songs.count, "song")) · \(when)"
         }
     }
 
