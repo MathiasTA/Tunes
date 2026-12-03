@@ -308,23 +308,28 @@ struct FixDownloadView: View {
                 }
                 if let searchError { Text(searchError).font(.footnote).foregroundStyle(.red) }
                 ForEach(results) { v in
-                    Button { pick(v) } label: {
-                        HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(v.title).font(.subheadline).foregroundStyle(.primary).lineLimit(2)
-                                Text(v.channel).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    HStack(spacing: 10) {
+                        VersionPreviewButton(video: v, songLength: song.duration)
+                        Button { pick(v) } label: {
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(v.title).font(.subheadline).foregroundStyle(.primary).lineLimit(2)
+                                    Text(v.channel).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                Spacer()
+                                Text(Fmt.time(v.duration)).font(.caption.monospacedDigit())
+                                    .foregroundStyle(lengthColor(v.duration))
+                                if v.id == lib.lastTried[song.id]?.id {
+                                    Text("tried").font(.caption2.weight(.bold)).foregroundStyle(.orange)
+                                }
                             }
-                            Spacer()
-                            Text(Fmt.time(v.duration)).font(.caption.monospacedDigit())
-                                .foregroundStyle(lengthColor(v.duration))
-                            if v.id == lib.lastTried[song.id]?.id {
-                                Text("tried").font(.caption2.weight(.bold)).foregroundStyle(.orange)
-                            }
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.borderless)
                     }
                 }
             } header: { Text("Pick a YouTube version") } footer: {
-                Text("Green lengths match the real song, orange are close. Tap one to download it. Searches like \"artist song topic\" or \"artist song audio\" often find clean album versions.")
+                Text("Green lengths match the real song. ▶ plays a short preview; tap a version to download it. Try \"artist song topic\" for clean album versions.")
             }
 .themedRow()
 
@@ -362,6 +367,7 @@ struct FixDownloadView: View {
         .themedForm()
         .navigationTitle("Fix download")
         .navigationBarTitleDisplayMode(.inline)
+        .onDisappear { VersionPreview.shared.stop() }
         .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.audio]) { result in
             guard case .success(let url) = result else { return }
             do {

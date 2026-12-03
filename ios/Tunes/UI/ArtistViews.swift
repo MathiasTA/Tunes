@@ -105,12 +105,10 @@ struct ArtistView: View {
                     withAnimation(.spring(duration: 0.3)) { app.library.toggleFollow(shown) }
                 }
                 if !local.isEmpty {
-                    PillButton(title: "Play", icon: "play.fill", prominent: true) { app.player.play(local, context: shown.name, shuffled: false) }
-                    Button { app.player.play(local, context: shown.name, shuffled: true) } label: {
-                        Image(systemName: "shuffle").frame(width: 40, height: 40).background(Color.secondary.opacity(0.18), in: Circle())
+                    PillButton(title: "Play", icon: "play.fill", prominent: true) {
+                        app.player.play(local, context: shown.name, shuffled: ShuffleToggle.isOn("artist:\(shown.id)"))
                     }
-                    .buttonStyle(PressStyle())
-                    .accessibilityLabel("Shuffle")
+                    ShuffleToggle(key: "artist:\(shown.id)", size: 40, filled: true)
                 }
             }
             .padding(.top, 4)
@@ -326,7 +324,10 @@ struct AlbumView: View {
                             }
                         }
                         if !downloaded.isEmpty {
-                            PillButton(title: "Play", icon: "play.fill", prominent: true) { app.player.play(downloaded, context: shown.title, shuffled: false) }
+                            PillButton(title: "Play", icon: "play.fill", prominent: true) {
+                                app.player.play(downloaded, context: shown.title, shuffled: ShuffleToggle.isOn("album:\(shown.id)"))
+                            }
+                            if downloaded.count > 1 { ShuffleToggle(key: "album:\(shown.id)", size: 40, filled: true) }
                         }
                         if songs.count > 1 {
                             Button { app.sheet = .addToPlaylist(songs) } label: {

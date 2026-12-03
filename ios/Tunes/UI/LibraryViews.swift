@@ -256,8 +256,10 @@ struct LikedSongsView: View {
                 Text("Liked songs").font(.title2.bold())
                 Text("\(Fmt.plural(songs.count, "song"))").foregroundStyle(.secondary)
                 HStack(spacing: 10) {
-                    PillButton(title: "Play", icon: "play.fill", prominent: true) { app.player.play(songs, context: "Liked songs", shuffled: false) }
-                    PillButton(title: "Shuffle", icon: "shuffle") { app.player.play(songs, context: "Liked songs", shuffled: true) }
+                    PillButton(title: "Play", icon: "play.fill", prominent: true) {
+                        app.player.play(songs, context: "Liked songs", shuffled: ShuffleToggle.isOn("liked"))
+                    }
+                    ShuffleToggle(key: "liked", size: 40, filled: true)
                 }
                 .disabled(songs.isEmpty)
             }

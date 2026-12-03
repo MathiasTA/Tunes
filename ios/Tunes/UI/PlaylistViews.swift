@@ -78,13 +78,8 @@ struct PlaylistView: View {
                         Text(p.keepDownloaded ? "Keeps every song downloaded" : "\(downloadedCount) of \(p.songs.count) downloaded")
                             .font(.caption).foregroundStyle(.secondary)
                         Spacer()
-                        Button { app.player.play(songs, context: p.name, playlistID: p.id, shuffled: true) } label: {
-                            Image(systemName: "shuffle").font(.title3).frame(width: 44, height: 44)
-                        }
-                        .buttonStyle(PressStyle())
-                        .disabled(downloadedCount == 0)
-                        .accessibilityLabel("Shuffle")
-                        Button { app.player.play(songs, context: p.name, playlistID: p.id, shuffled: false) } label: {
+                        ShuffleToggle(key: "playlist:\(p.id)")
+                        Button { app.player.play(songs, context: p.name, playlistID: p.id, shuffled: ShuffleToggle.isOn("playlist:\(p.id)")) } label: {
                             Image(systemName: "play.fill").font(.title2).foregroundStyle(.black)
                                 .frame(width: 56, height: 56).background(look.accent, in: Circle())
                         }
@@ -569,4 +564,37 @@ struct ActivityView: UIViewControllerRepresentable {
         UIActivityViewController(activityItems: items, applicationActivities: nil)
     }
     func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
+}
+
+
+/// Shuffle on a playlist, album or artist page: a switch, like Spotify. It lights up when on and doesn't
+/// start anything; Play then plays shuffled or in order. Remembered per page.
+struct ShuffleToggle: View {
+    let key: String
+    var size: CGFloat = 44
+    var filled = false
+    @Environment(AppModel.self) private var app
+    @Environment(\.look) private var look
+
+    static func isOn(_ key: String) -> Bool { AppModel.shared.prefs.data.shuffleOn.contains(key) }
+
+    var body: some View {
+        let on = app.prefs.data.shuffleOn.contains(key)
+        Button {
+            withAnimation(.spring(duration: 0.25)) {
+                if on { app.prefs.data.shuffleOn.remove(key) } else { app.prefs.data.shuffleOn.insert(key) }
+            }
+            app.haptic(.selection)
+        } label: {
+            Image(systemName: "shuffle").font(filled ? .body : .title3)
+                .foregroundStyle(on ? look.accent : .primary)
+                .frame(width: size, height: size)
+                .background { if filled { Circle().fill(on ? look.accent.opacity(0.22) : Color.secondary.opacity(0.18)) } }
+                .overlay(alignment: .bottom) {
+                    if on && !filled { Circle().fill(look.accent).frame(width: 4, height: 4).offset(y: -4) }
+                }
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(on ? "Shuffle on" : "Shuffle off")
+    }
 }

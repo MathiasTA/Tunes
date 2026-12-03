@@ -280,6 +280,8 @@ struct PrefsData: Codable, Equatable {
     var gameProgress: [String: [String]] = [:]
     /// Soft sounds in the games.
     var gameSounds = true
+    /// Shuffle switched on per playlist, album or artist page ("playlist:<id>", "album:<id>", "artist:<id>", "liked").
+    var shuffleOn: Set<String> = []
     /// Dice block on Home: where its songs come from.
     var diceSource: DiceSource = .anything
     var diceArtist: Artist?
@@ -347,6 +349,7 @@ struct PrefsData: Codable, Equatable {
         diceSource = v(.diceSource, d.diceSource)
         songOfDay = v(.songOfDay, d.songOfDay); games = v(.games, d.games); gameProgress = v(.gameProgress, d.gameProgress)
         gameSounds = v(.gameSounds, d.gameSounds)
+        shuffleOn = v(.shuffleOn, d.shuffleOn)
         diceArtist = try? c.decodeIfPresent(Artist.self, forKey: .diceArtist)
         dicePlaylistID = try? c.decodeIfPresent(UUID.self, forKey: .dicePlaylistID)
         home = v(.home, d.home); homeCharts = v(.homeCharts, d.homeCharts)

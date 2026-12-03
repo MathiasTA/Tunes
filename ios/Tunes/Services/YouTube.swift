@@ -213,6 +213,17 @@ enum YouTubeMedia {
         try FileManager.default.moveItem(at: out, to: dest)
     }
 
+    /// Links to stream a short preview of a video's audio: small audio-only files first, the regular video file as a fallback.
+    static func previewURLs(videoID: String, allowRemote: Bool) async throws -> [URL] {
+        let streams = try await video(videoID, allowRemote: allowRemote).streams
+        let audio = streams.filterAudioOnly().filter { $0.fileExtension == .m4a }
+        var urls: [URL] = []
+        if let s = audio.lowestAudioBitrateStream() { urls.append(s.url) }
+        if let s = streams.filterVideoAndAudio().filter({ $0.isNativelyPlayable }).highestResolutionStream() { urls.append(s.url) }
+        guard !urls.isEmpty else { throw YouTubeError.noAudio }
+        return urls
+    }
+
     /// A streamable video URL (video + audio) for the video player.
     /// YouTube only offers combined video+audio files in standard quality (usually 360p), which is what we stream.
     static func videoURL(videoID: String, allowRemote: Bool) async throws -> URL {

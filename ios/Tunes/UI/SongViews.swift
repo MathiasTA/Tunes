@@ -280,17 +280,22 @@ struct EditSongView: View {
                 }
                 .disabled(searching || !app.network.isOnline || app.prefs.data.offline)
                 ForEach(alternatives) { v in
-                    Button { pendingVideo = v } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(v.title).foregroundStyle(.primary).lineLimit(2).font(.subheadline)
-                                Text(v.channel).font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: 10) {
+                        VersionPreviewButton(video: v, songLength: e.song.duration)
+                        Button { pendingVideo = v } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(v.title).foregroundStyle(.primary).lineLimit(2).font(.subheadline)
+                                    Text(v.channel).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Text(Fmt.time(v.duration)).font(.caption.monospacedDigit())
+                                    .foregroundStyle(lengthColor(v.duration, e.song.duration))
+                                if v.id == e.youTubeID { Image(systemName: "checkmark").foregroundStyle(look.accent) }
                             }
-                            Spacer()
-                            Text(Fmt.time(v.duration)).font(.caption.monospacedDigit())
-                                .foregroundStyle(lengthColor(v.duration, e.song.duration))
-                            if v.id == e.youTubeID { Image(systemName: "checkmark").foregroundStyle(look.accent) }
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.borderless)
                     }
                 }
                 HStack {
@@ -335,6 +340,7 @@ struct EditSongView: View {
         }
         .themedForm()
         .navigationTitle("Edit song")
+        .onDisappear { VersionPreview.shared.stop() }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

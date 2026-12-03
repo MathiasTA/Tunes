@@ -577,6 +577,7 @@ final class Player {
     private func updateNowPlaying() {
         guard let e = current else {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            MPNowPlayingInfoCenter.default().playbackState = .stopped
             return
         }
         var info: [String: Any] = [
@@ -592,7 +593,11 @@ final class Player {
         if let image = UIImage(contentsOfFile: e.song.localArtworkURL.path) {
             info[MPMediaItemPropertyArtwork] = Player.artwork(image)
         }
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        let center = MPNowPlayingInfoCenter.default()
+        center.nowPlayingInfo = info
+        // Tell iOS directly too: with our own audio engine, the lock screen otherwise
+        // can keep showing the pause button after you pause.
+        center.playbackState = isPlaying ? .playing : .paused
     }
 
     nonisolated private static func artwork(_ image: UIImage) -> MPMediaItemArtwork {
