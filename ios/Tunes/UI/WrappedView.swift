@@ -177,6 +177,41 @@ struct WrappedTheme {
 
 // MARK: - Wrapped player
 
+/// Random: one theme for the whole Wrapped. Shuffle: a new theme on every slide. Or one you picked.
+enum ThemeChoice: Equatable {
+    case random, shuffle
+    case fixed(WrappedStyle)
+}
+
+/// The little bars at the top. Only these redraw as a slide's time runs.
+private struct ProgressBars: View {
+    let count: Int
+    let index: Int
+    let clock: WrappedClock
+    let ink: Color
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<count, id: \.self) { i in
+                GeometryReader { geo in
+                    Capsule().fill(ink.opacity(0.3))
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(ink)
+                                .frame(width: geo.size.width * (i < index ? 1 : (i == index ? clock.progress : 0)))
+                        }
+                }
+                .frame(height: 3)
+            }
+        }
+    }
+}
+
+/// The slide timer, kept apart so only the progress bars redraw 30 times a second, not the whole Wrapped.
+@Observable
+final class WrappedClock {
+    var progress: Double = 0
+}
+
 struct WrappedView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -184,7 +219,8 @@ struct WrappedView: View {
     @State private var data: WrappedData?
     @State private var slides: [WrappedSlide] = []
     @State private var index = 0
-    @State private var progress: Double = 0
+    @State private var clock = WrappedClock()
+    @State private var loaded = false
     @State private var paused = false
     @State private var pressStart: Date?
     @State private var forward = true
@@ -192,11 +228,11 @@ struct WrappedView: View {
     @State private var answered: Set<WrappedSlide> = []
     @State private var showShare = false
     @State private var muted = false
-    /// The theme you picked; nil = Random (a new one each time Wrapped opens).
-    @State private var choice: WrappedStyle?
-    @State private var style: WrappedStyle = WrappedStyle.allCases.randomElement() ?? .classic
-    /// One color variation per slide (mood slides keep their own colors).
+    @State private var choice: ThemeChoice = .random
+    /// One theme and one color variation per slide (mood slides keep their own colors; Shuffle changes the theme too).
+    @State private var styles: [WrappedStyle] = []
     @State private var palettes: [WPalette] = []
+    @State private var baseStyle: WrappedStyle = WrappedStyle.allCases.randomElement() ?? .classic
     @State private var pickerOpen = false
     @State private var receipt: WrappedData.Receipt?
     @State private var playingGenre: String?
@@ -204,6 +240,7 @@ struct WrappedView: View {
     @State private var request: AppModel.WrappedRequest?
 
     private var slide: WrappedSlide { slides.indices.contains(index) ? slides[index] : .intro }
+    private var style: WrappedStyle { styles.indices.contains(index) ? styles[index] : baseStyle }
     private var palette: WPalette { palettes.indices.contains(index) ? palettes[index] : style.variations[0] }
     private var look: WrappedLook { WrappedLook(style: style, palette: palette) }
     private var place: ListeningPlace? { slide == .place ? data?.place?.place : nil }
@@ -211,12 +248,14 @@ struct WrappedView: View {
 
     var body: some View {
         ZStack {
-            WrappedStyleBackground(look: look, place: place)
-                .id("\(index)-\(style.rawValue)")
-                .transition(.opacity)
-                .ignoresSafeArea()
+            Color.black.ignoresSafeArea()
+            if loaded {
+                WrappedStyleBackground(look: look, layout: index, place: place)
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+            }
 
-            if style == .lava && place == nil {
+            if loaded && style == .lava && place == nil {
                 // Lava's frosted glass panel behind the words.
                 RoundedRectangle(cornerRadius: 34, style: .continuous)
                     .fill(.ultraThinMaterial)
@@ -226,14 +265,13 @@ struct WrappedView: View {
                     .padding(.bottom, 26)
                     .environment(\.colorScheme, .dark)
                     .opacity(0.85)
+                    .transition(.opacity)
             }
 
-            if let data {
+            if let data, loaded {
                 slideView(data)
                     .id("\(index)-\(style.rawValue)-slide")
-                    .transition(.asymmetric(
-                        insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity).combined(with: .scale(scale: 0.96)),
-                        removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity)))
+                    .transition(WrappedTransitions.forStyle(style, forward: forward))
                     .foregroundStyle(ink)
                     .padding(.top, place == nil && slide != .intro ? style.contentTop : 70)
                     .padding(.horizontal, 26)
@@ -251,6 +289,7 @@ struct WrappedView: View {
                         Label("Remix", systemImage: "wand.and.stars").font(.subheadline.weight(.bold)).padding(.horizontal, 10).frame(height: 32)
                             .background(.quaternary, in: Capsule())
                     }
+                    .accessibilityHint("Picks different songs")
                     Spacer()
                     if paused && !pickerOpen { Image(systemName: "pause.fill").transition(.scale.combined(with: .opacity)) }
                     Button { close() } label: { Image(systemName: "xmark").font(.headline).frame(width: 44, height: 44) }
@@ -275,7 +314,7 @@ struct WrappedView: View {
         .contentShape(Rectangle())
         .gesture(pressGesture)
         .animation(.spring(response: 0.55, dampingFraction: 0.86), value: index)
-        .animation(.easeInOut(duration: 0.7), value: style)
+        .animation(.easeInOut(duration: 0.6), value: loaded)
         .animation(.easeInOut(duration: 0.25), value: paused)
         .statusBarHidden()
         .onAppear {
@@ -304,7 +343,7 @@ struct WrappedView: View {
         switch slide {
         case .intro:
             IntroSlide(data: d, range: range, choice: choice, style: style, pickerOpen: $pickerOpen,
-                       pick: { r in request = nil; load(r) }, pickStyle: { setStyle($0) })
+                       pick: { r in request = nil; load(r) }, pickStyle: { setChoice($0) })
         case .introTrack: IntroTrackSlide(data: d)
         case .guessTime:
             let hours = d.total / 3600
@@ -373,18 +412,7 @@ struct WrappedView: View {
     }
 
     private var progressBars: some View {
-        HStack(spacing: 4) {
-            ForEach(slides.indices, id: \.self) { i in
-                GeometryReader { geo in
-                    Capsule().fill(ink.opacity(0.3))
-                        .overlay(alignment: .leading) {
-                            Capsule().fill(ink)
-                                .frame(width: geo.size.width * (i < index ? 1 : (i == index ? progress : 0)))
-                        }
-                }
-                .frame(height: 3)
-            }
-        }
+        ProgressBars(count: slides.count, index: index, clock: clock, ink: ink)
     }
 
     // MARK: Control
@@ -429,21 +457,21 @@ struct WrappedView: View {
             try? await Task.sleep(for: .milliseconds(33))
             guard data != nil, !paused, !showShare, receipt == nil, !pickerOpen else { continue }
             if slide.waitsForAnswer && !answered.contains(slide) { continue }
-            if slide == .summary && progress >= 1 { continue }
-            progress = min(1, progress + 0.033 / slide.duration)
-            if progress >= 1 && slide != .summary { go(1) }
+            if slide == .summary && clock.progress >= 1 { continue }
+            clock.progress = min(1, clock.progress + 0.033 / slide.duration)
+            if clock.progress >= 1 && slide != .summary { go(1) }
         }
     }
 
     private func go(_ step: Int) {
         let target = index + step
-        if target < 0 { progress = 0; return }
+        if target < 0 { clock.progress = 0; return }
         if target >= slides.count { close(); return }
         forward = step > 0
         pickerOpen = false
+        clock.progress = 0
         withAnimation(.spring(response: 0.55, dampingFraction: 0.86)) {
             index = target
-            progress = 0
         }
         playingGenre = nil
         app.haptic(.selection)
@@ -467,12 +495,12 @@ struct WrappedView: View {
         data = d
         slides = Self.slides(for: d)
         index = 0
-        progress = 0
+        clock.progress = 0
         answered = []
-        if choice == nil && palettes.isEmpty { style = WrappedStyle.allCases.randomElement() ?? .classic }
         pickPalettes()
         pickSongs(random: false)
         playSong()
+        if !loaded { withAnimation(.easeInOut(duration: 0.6)) { loaded = true } }
     }
 
     /// Which slides each period gets: a week stays short, all time looks at the big picture.
@@ -516,19 +544,31 @@ struct WrappedView: View {
     /// Mood slides keep their colors in every theme; the rest get a random variation, never the same twice in a row.
     private func pickPalettes() {
         guard let d = data else { return }
-        let vars = style.variations
+        var outStyles: [WrappedStyle] = []
         var out: [WPalette] = []
+        var lastStyle: WrappedStyle?
         var last = -1
         for s in slides {
+            let st: WrappedStyle
+            switch choice {
+            case .random: st = baseStyle
+            case .fixed(let f): st = f
+            case .shuffle: st = WrappedStyle.allCases.filter { $0 != lastStyle }.randomElement() ?? baseStyle
+            }
+            outStyles.append(st)
+            if st != lastStyle { last = -1 }
+            lastStyle = st
             if let mood = Self.mood(s, d) {
-                out.append(style.palette(for: mood))
+                out.append(st.palette(for: mood))
                 continue
             }
+            let vars = st.variations
             var i = Int.random(in: 0..<vars.count)
             if vars.count > 1 && i == last { i = (i + 1 + Int.random(in: 0..<(vars.count - 1))) % vars.count }
             last = i
             out.append(vars[i])
         }
+        styles = outStyles
         palettes = out
     }
 
@@ -542,20 +582,15 @@ struct WrappedView: View {
         }
     }
 
-    private func setStyle(_ s: WrappedStyle?) {
-        choice = s
-        withAnimation(.easeInOut(duration: 0.6)) {
-            style = s ?? WrappedStyle.allCases.filter { $0 != style }.randomElement() ?? .classic
-            pickPalettes()
-        }
+    private func setChoice(_ c: ThemeChoice) {
+        if c == .random && choice != .random { baseStyle = WrappedStyle.allCases.filter { $0 != style }.randomElement() ?? .classic }
+        choice = c
+        pickPalettes()
         app.haptic(.light)
     }
 
+    /// Remix picks different songs for the slides (colors stay random per slide).
     private func remix() {
-        withAnimation(.easeInOut(duration: 0.6)) {
-            if choice == nil { style = WrappedStyle.allCases.filter { $0 != style }.randomElement() ?? style }
-            pickPalettes()
-        }
         pickSongs(random: true)
         playSong()
         app.haptic(.medium)
@@ -660,14 +695,99 @@ struct WrappedBackground: View {
 
 // MARK: - Slide views
 
+/// How things arrive on a slide, different for every theme: Poster slams in, Vinyl swings round, Arcade blinks on
+/// line by line, Collage drops in like a sticker, Night Drive rushes toward you, Lava comes into focus…
 private struct Appear: ViewModifier {
     let delay: Double
     @State private var shown = false
+    @Environment(\.wrapped) private var w
+
     func body(content: Content) -> some View {
-        content
-            .opacity(shown ? 1 : 0)
-            .offset(y: shown ? 0 : 24)
-            .onAppear { withAnimation(.spring(response: 0.6, dampingFraction: 0.8).delay(delay)) { shown = true } }
+        let h = !shown
+        switch w.style {
+        case .classic:
+            content.opacity(h ? 0 : 1).offset(y: h ? 24 : 0)
+                .onAppear { show(.spring(response: 0.6, dampingFraction: 0.8)) }
+        case .topo:
+            content.opacity(h ? 0 : 1).blur(radius: h ? 8 : 0).offset(y: h ? 14 : 0)
+                .onAppear { show(.easeOut(duration: 0.7)) }
+        case .aurora:
+            content.opacity(h ? 0 : 1).blur(radius: h ? 14 : 0).scaleEffect(h ? 1.06 : 1, anchor: .leading)
+                .onAppear { show(.easeOut(duration: 0.9)) }
+        case .editorial:
+            content.opacity(h ? 0 : 1).offset(y: h ? 10 : 0)
+                .onAppear { show(.easeInOut(duration: 0.9)) }
+        case .shapes:
+            content.opacity(h ? 0 : 1).scaleEffect(h ? 0.6 : 1, anchor: .bottomLeading).rotationEffect(.degrees(h ? -6 : 0), anchor: .bottomLeading)
+                .onAppear { show(.spring(response: 0.55, dampingFraction: 0.55)) }
+        case .waves:
+            content.opacity(h ? 0 : 1).offset(y: h ? 40 : 0).rotationEffect(.degrees(h ? 2 : 0))
+                .onAppear { show(.spring(response: 0.8, dampingFraction: 0.7)) }
+        case .dots:
+            content.opacity(h ? 0 : 1).scaleEffect(h ? 0.85 : 1)
+                .onAppear { show(.spring(response: 0.5, dampingFraction: 0.75)) }
+        case .stripes:
+            content.opacity(h ? 0 : 1).offset(x: h ? -60 : 0)
+                .onAppear { show(.spring(response: 0.5, dampingFraction: 0.8)) }
+        case .vinyl:
+            content.opacity(h ? 0 : 1).rotationEffect(.degrees(h ? -12 : 0), anchor: .bottomLeading).offset(x: h ? -20 : 0)
+                .onAppear { show(.spring(response: 0.7, dampingFraction: 0.7)) }
+        case .riso:
+            content.opacity(h ? 0 : 1).offset(x: h ? 8 : 0, y: h ? -4 : 0)
+                .onAppear { show(.interpolatingSpring(stiffness: 260, damping: 9)) }
+        case .drive:
+            content.opacity(h ? 0 : 1).scaleEffect(h ? 0.4 : 1).blur(radius: h ? 6 : 0)
+                .onAppear { show(.easeOut(duration: 0.6)) }
+        case .lava:
+            content.opacity(h ? 0 : 1).blur(radius: h ? 18 : 0).scaleEffect(h ? 0.96 : 1)
+                .onAppear { show(.easeOut(duration: 1.0)) }
+        case .poster:
+            content.opacity(h ? 0 : 1).scaleEffect(h ? 1.5 : 1, anchor: .leading)
+                .onAppear { show(.spring(response: 0.32, dampingFraction: 0.9)) }
+        case .arcade:
+            content.opacity(h ? 0 : 1).scaleEffect(x: 1, y: h ? 0.05 : 1)
+                .onAppear { show(.easeOut(duration: 0.12)) }
+        case .collage:
+            content.opacity(h ? 0 : 1).offset(y: h ? -50 : 0).rotationEffect(.degrees(h ? 8 : 0))
+                .onAppear { show(.spring(response: 0.55, dampingFraction: 0.6)) }
+        }
+    }
+
+    private func show(_ a: Animation) {
+        withAnimation(a.delay(delay)) { shown = true }
+    }
+}
+
+/// How one slide replaces the next, per theme.
+enum WrappedTransitions {
+    static func forStyle(_ style: WrappedStyle, forward: Bool) -> AnyTransition {
+        let lead: Edge = forward ? .trailing : .leading, trail: Edge = forward ? .leading : .trailing
+        switch style {
+        case .classic, .waves:
+            return .asymmetric(insertion: .move(edge: lead).combined(with: .opacity).combined(with: .scale(scale: 0.96)),
+                               removal: .move(edge: trail).combined(with: .opacity))
+        case .topo, .aurora, .lava:
+            return .asymmetric(insertion: .opacity.combined(with: .scale(scale: 1.04)), removal: .opacity.combined(with: .scale(scale: 0.94)))
+        case .editorial, .riso, .arcade:
+            return .opacity
+        case .shapes, .collage:
+            return .asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .move(edge: .top).combined(with: .opacity))
+        case .dots, .drive:
+            return .asymmetric(insertion: .scale(scale: 0.6).combined(with: .opacity), removal: .scale(scale: 1.5).combined(with: .opacity))
+        case .stripes, .poster:
+            return .push(from: lead)
+        case .vinyl:
+            return .asymmetric(insertion: .modifier(active: Spin(angle: forward ? 25 : -25, o: 0), identity: Spin(angle: 0, o: 1)),
+                               removal: .modifier(active: Spin(angle: forward ? -25 : 25, o: 0), identity: Spin(angle: 0, o: 1)))
+        }
+    }
+
+    private struct Spin: ViewModifier {
+        let angle: Double
+        let o: Double
+        func body(content: Content) -> some View {
+            content.rotationEffect(.degrees(angle), anchor: UnitPoint(x: 1.4, y: -0.2)).opacity(o)
+        }
     }
 }
 
@@ -754,11 +874,11 @@ extension View {
 private struct IntroSlide: View {
     let data: WrappedData
     let range: StatsRange
-    let choice: WrappedStyle?
+    let choice: ThemeChoice
     let style: WrappedStyle
     @Binding var pickerOpen: Bool
     let pick: (StatsRange) -> Void
-    let pickStyle: (WrappedStyle?) -> Void
+    let pickStyle: (ThemeChoice) -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.wrapped) private var w
 
@@ -776,8 +896,8 @@ private struct IntroSlide: View {
                             Text(r == .week ? "7 days" : (r == .month ? "30 days" : (r == .year ? "This year" : "All time")))
                                 .wFont(.subheadline, weight: 700)
                                 .padding(.horizontal, 14).frame(height: 38)
-                                .background(r == range ? AnyShapeStyle(.primary) : AnyShapeStyle(.quaternary), in: Capsule())
                                 .foregroundStyle(r == range ? w.palette.bg : w.palette.ink)
+                                .background(r == range ? AnyShapeStyle(w.palette.ink) : AnyShapeStyle(w.palette.ink.opacity(0.16)), in: Capsule())
                         }
                         .buttonStyle(PressStyle())
                     }
@@ -793,11 +913,19 @@ private struct IntroSlide: View {
 
 /// "Theme: Random" on the first slide. Tap it for a scrollable list of every theme.
 private struct ThemePicker: View {
-    let choice: WrappedStyle?
+    let choice: ThemeChoice
     let style: WrappedStyle
     @Binding var open: Bool
-    let pick: (WrappedStyle?) -> Void
+    let pick: (ThemeChoice) -> Void
     @Environment(\.wrapped) private var w
+
+    private var label: String {
+        switch choice {
+        case .random: "Random · \(style.title)"
+        case .shuffle: "Shuffle every slide"
+        case .fixed(let s): s.title
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -807,22 +935,20 @@ private struct ThemePicker: View {
                 HStack(spacing: 10) {
                     Image(systemName: "paintpalette.fill")
                     Text("Theme").wFont(.subheadline, weight: 600).opacity(0.75)
-                    Text(choice == nil ? "Random · \(style.title)" : style.title).wFont(.subheadline, weight: 700).lineLimit(1)
+                    Text(label).wFont(.subheadline, weight: 700).lineLimit(1)
                     Spacer()
                     Image(systemName: "chevron.down").font(.caption.weight(.bold)).rotationEffect(.degrees(open ? 180 : 0))
                 }
                 .padding(.horizontal, 14).frame(height: 46)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(w.palette.ink.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .buttonStyle(PressStyle())
             if open {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 4) {
-                        row(nil)
-                        header("General")
-                        ForEach(WrappedStyle.allCases.filter(\.isGeneral)) { row($0) }
-                        header("Stylized")
-                        ForEach(WrappedStyle.allCases.filter { !$0.isGeneral }) { row($0) }
+                        row(.random, title: "Random", blurb: "One theme, picked for you", icon: "dice.fill")
+                        row(.shuffle, title: "Shuffle", blurb: "A new theme on every slide", icon: "shuffle")
+                        ForEach(WrappedStyle.allCases) { s in row(.fixed(s), title: s.title, blurb: s.blurb, icon: nil) }
                     }
                     .padding(8)
                 }
@@ -833,38 +959,34 @@ private struct ThemePicker: View {
         }
     }
 
-    private func header(_ t: String) -> some View {
-        Text(t.uppercased()).wFont(.caption2, weight: 700).opacity(0.6).padding(.top, 8).padding(.leading, 6)
-    }
-
-    private func row(_ s: WrappedStyle?) -> some View {
-        let selected = s == choice
+    private func row(_ c: ThemeChoice, title: String, blurb: String, icon: String?) -> some View {
+        let selected = c == choice
         return Button {
-            pick(s)
+            pick(c)
             withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { open = false }
         } label: {
             HStack(spacing: 12) {
                 SwiftUI.Group {
-                    if let s {
+                    if case .fixed(let s) = c {
                         WrappedStyleBackground(look: WrappedLook(style: s, palette: s.variations[0]), still: !selected)
                     } else {
                         ZStack {
                             LinearGradient(colors: [Color(hex: "#F472B6"), Color(hex: "#60A5FA"), Color(hex: "#FACC15")], startPoint: .topLeading, endPoint: .bottomTrailing)
-                            Image(systemName: "shuffle").font(.headline).foregroundStyle(.white)
+                            Image(systemName: icon ?? "shuffle").font(.headline).foregroundStyle(.white)
                         }
                     }
                 }
                 .frame(width: 44, height: 44)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(s?.title ?? "Random").wFont(.headline)
-                    Text(s?.blurb ?? "A different theme every time").wFont(.caption).opacity(0.7).lineLimit(1)
+                    Text(title).wFont(.headline)
+                    Text(blurb).wFont(.caption).opacity(0.7).lineLimit(1)
                 }
                 Spacer()
                 if selected { Image(systemName: "checkmark").font(.headline) }
             }
             .padding(6)
-            .background(selected ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(selected ? AnyShapeStyle(w.palette.ink.opacity(0.14)) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
