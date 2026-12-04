@@ -89,22 +89,22 @@ extension WrappedData {
         switch kind {
         case .romantic:
             var reasons: [(String, String)] = [(pct(repeatShare), "of your plays were songs you played \(threshold)+ times")]
-            if let topSong { reasons.append(("\(topSong.plays)×", "\(topSong.title), the one you kept coming back to")) }
+            if let topSong { reasons.append(("\(topSong.plays)×", "\(topSong.title), your most played")) }
             if d.discoveries.isEmpty {
                 reasons.append(("\(d.songCount)", "songs in total"))
             } else {
-                reasons.append(("\(d.discoveries.count)", "new artists, so you did look around"))
+                reasons.append(("\(d.discoveries.count)", "new artists"))
             }
-            return SoundStatus(kind: kind, blurb: "When you love a song, you really love it. Over and over.", reasons: reasons)
+            return SoundStatus(kind: kind, blurb: "When you love a song, you play it a lot.", reasons: reasons)
         case .steady:
             let a = d.topArtists.first
-            return SoundStatus(kind: kind, blurb: "You found your artist, and you're sticking with them.", reasons: [
+            return SoundStatus(kind: kind, blurb: "You found your artist and stuck with them.", reasons: [
                 (pct(topShare), "of your listening was \(a?.artist.name ?? "one artist")"),
                 (Fmt.listening(a?.seconds ?? 0), "together"),
-                ("\(d.artistCount)", "artists in total, but only one #1")
+                ("\(d.artistCount)", "artists in total")
             ])
         case .dater:
-            return SoundStatus(kind: kind, blurb: "Always on to the next one. So many artists, so little time.", reasons: [
+            return SoundStatus(kind: kind, blurb: "Always on to the next one.", reasons: [
                 (pct(novelty), "of your songs you only played once"),
                 ("\(d.discoveries.count)", d.discoveries.count == 1 ? "new artist" : "new artists"),
                 ("\(d.artistCount)", "artists in total")
@@ -112,20 +112,20 @@ extension WrappedData {
         case .complicated:
             let names = d.genres.prefix(2).map(\.name)
             var reasons: [(String, String)] = [("\(spread)", "genres you kept going back to")]
-            if let first = names.first { reasons.append((first, names.count > 1 ? "and \(names[1]), at the same time" : "leading the way")) }
+            if let first = names.first { reasons.append((first, names.count > 1 ? "and \(names[1])" : "leading the way")) }
             reasons.append(("\(d.artistCount)", "artists in total"))
-            return SoundStatus(kind: kind, blurb: "Your taste refuses to be just one thing.", reasons: reasons)
+            return SoundStatus(kind: kind, blurb: "Your taste doesn't fit in one box.", reasons: reasons)
         case .slowBurn:
-            return SoundStatus(kind: kind, blurb: "You take your time. Whole albums, hardly a skip.", reasons: [
+            return SoundStatus(kind: kind, blurb: "Whole albums, hardly any skips.", reasons: [
                 ("\(d.albumsDone.count)", d.albumsDone.count == 1 ? "album played front to back" : "albums played front to back"),
                 (pct(skipRate), "of songs skipped"),
                 (Fmt.listening(d.total / Double(max(d.daysListened, 1))), "a day, on days you listened")
             ])
         case .freeSpirit:
-            return SoundStatus(kind: kind, blurb: "No rules, no routine. You play whatever feels right.", reasons: [
+            return SoundStatus(kind: kind, blurb: "No routine. You play whatever fits the moment.", reasons: [
                 ("\(d.artistCount)", "artists"),
                 ("\(d.songCount)", "songs"),
-                (pct(topShare), "for your top artist. Nobody took over.")
+                (pct(topShare), "went to your top artist")
             ])
         }
     }

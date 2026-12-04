@@ -1,61 +1,66 @@
-# 🎵 Tunes
+<p align="center">
+  <img src="docs/banner.svg" width="100%" alt="Tunes: your music, your stats, your Wrapped">
+</p>
 
-**A music app for iPhone that's yours.** Search any song or artist, download music to play offline, and every song stays linked to the real artist and album. So your stats, top artists and Wrapped are actually accurate.
+<p align="center">
+  <a href="https://github.com/MathiasTA/Tunes/releases/latest"><img src="https://img.shields.io/github/v/release/MathiasTA/Tunes?label=latest&color=34D399&style=for-the-badge" alt="Latest version"></a>
+  <img src="https://img.shields.io/badge/iPhone-iOS%2017%2B-1C1F22?style=for-the-badge&logo=apple&logoColor=white" alt="iOS 17 or newer">
+  <img src="https://img.shields.io/badge/price-free-1C1F22?style=for-the-badge" alt="Free">
+</p>
 
-### 👉 [How to install Tunes (step-by-step guide)](INSTALL.md)
+<p align="center">
+  <a href="https://github.com/MathiasTA/Tunes/releases/latest"><b>Download</b></a> &nbsp;·&nbsp;
+  <a href="INSTALL.md"><b>Install guide</b></a> &nbsp;·&nbsp;
+  <a href="#features"><b>Features</b></a>
+</p>
 
-### 📲 [Download the latest version](https://github.com/MathiasTA/Tunes/releases/latest)
+Tunes is a music player for iPhone. Search for any song, download it and play it offline. Every song is linked to its real artist and album, so your stats, charts and Wrapped are actually right.
 
-Free. No account. No ads. Everything stays on your phone.
+There's no account, no ads and no Tunes server. Everything stays on your phone.
 
----
+## Get it
+
+Tunes isn't on the App Store. You install it with SideStore, a free app that installs apps using your own Apple Account.
+
+1. **Set up SideStore.** You do this once. It takes about 30 minutes and needs a computer.
+2. **Download `Tunes.ipa`** from the [latest release](https://github.com/MathiasTA/Tunes/releases/latest) on your iPhone.
+3. **Open it in SideStore** and tap install.
+
+The [install guide](INSTALL.md) walks through every step.
 
 ## Features
 
-**Your music, properly linked**
-- Search any song, artist or album and preview it before downloading
-- Downloads play offline and keep the real cover, artist and album
-- Every play counts for the right artist, even songs you import yourself from YouTube or your own files
+### Listen
+- Search any song, artist or album, and preview it before you download
+- Downloads play offline, with the real cover, artist and album
+- Synced lyrics, music videos, queue, shuffle, repeat and a sleep timer
+- Gapless playback, crossfade and beat-matched transitions
+- 10-band equalizer, with separate settings for speaker, headphones and Bluetooth
 
-**Discover**
-- Charts from around the world, trending songs and new releases
-- Artist pages with popular songs, full discography, similar artists, upcoming shows and a bio
-- Daily mixes and other auto playlists that update themselves, like new releases from your artists, most played, forgotten favorites and similar artists
+### Discover
+- Charts from around the world, new releases and trending songs
+- Artist pages with top songs, the full discography, similar artists and upcoming shows
+- Daily mixes and playlists that update themselves
 
-**Playlists**
-- Make your own, with your own cover photos
-- Import playlists from Spotify. Songs are matched to the real versions.
-- Export playlists to share them
+### Your stats
+- Top artists, songs and genres for any week, month, year or all time
+- A listening calendar, a personal weekly top 20 and a rank race of your favorites
+- Daily music games made from your own library, like Tunedle, Connections and Song Blitz
+- Import your history from Spotify, Last.fm or ListenBrainz, and scrobble to Last.fm and ListenBrainz
 
-**Listening**
-- Synced lyrics
-- Music videos
-- Queue, shuffle, repeat and sleep timer
-- AirPods, Bluetooth and AirPlay
-- 10-band equalizer, with separate sound for your phone speaker, headphones and speakers
-- Volume leveling, true gapless playback, crossfade and beat-matched smart transitions
+### Wrapped
+Your year (or week, or month) as a story, with your own songs playing along. Guess your top artist before it's revealed, open a receipt for any song, and pick a theme.
 
-**Stats & Wrapped**
-- Your top artists, songs, genres and listening time, for any period
-- A listening calendar showing every day you played music
-- Your charts: a personal weekly top 20 and a rank race of your favorite songs
-- Weekly and monthly recaps, song of the day, and "on this day" memories
-- Daily music games built from your own library, like Tunedle, Connections, Earworm, Song Blitz, Lyric Line and Song Detective, with lifelines, streaks and badges
-- An animated Wrapped in 15 themes, with music playing along, guess-first quizzes, listening receipts, your sound status and listening place
-- A shareable Wrapped card you can design yourself
-- Import your Spotify, Last.fm or ListenBrainz history, so your stats go back years
-- Scrobble to Last.fm and ListenBrainz
+<p align="center">
+  <img src="docs/wrapped-themes.svg" width="100%" alt="Wrapped themes: Classic, Terrain, Aurora, Shapes, Vinyl, Riso, Night Drive, Lava, Poster, Arcade and Collage">
+</p>
 
-**Make it yours**
-- A Home screen you arrange yourself: pick which sections show, in what order, and how each one looks
-- Player styles, including a vinyl record you can spin back by hand, a cassette with turning reels, and a lyrics-first player
-- Progress bar and mini player styles, fonts, and any accent color
-- Over 40 themes, including animated ones and alive themes that change by themselves: with the song that's playing, the sky, the weather outside, the seasons and holidays, the music's energy, tonight's moon, your battery and your listening streak
-- Playlist covers: your own photo, album collages, gradients or emoji
-- 12 app icons
-- Badges to earn in bronze, silver and gold, which you can show off on your Home screen and which unlock special medal themes
-- A dice button on Home that plays a random song from your library, favorites, an artist or a playlist
-- Private listening, offline mode and automatic backups to iCloud Drive
+### Make it yours
+- Arrange your Home screen the way you like it
+- Player styles, including a vinyl record you can scratch and a cassette with turning reels
+- Over 40 app themes, some of which change with the weather, the seasons, the moon or your battery
+- Your own playlist covers, 12 app icons, and badges to earn
+- Automatic backups to iCloud Drive
 
 ## Where the music comes from
 
@@ -65,33 +70,29 @@ Free. No account. No ads. Everything stays on your phone.
 | Audio and music videos | YouTube |
 | Lyrics | LRCLIB |
 | Artist bios | Wikipedia |
-| Upcoming shows | Ticketmaster (optional, needs a free key you add in Settings → Connections) |
-
-There's no Tunes server. Everything runs on your iPhone.
+| Upcoming shows | Ticketmaster (optional, add a free key in Settings → Connections) |
 
 ## Good to know
 
-- Tunes is a personal project, not in the App Store, and it comes with no guarantees.
-- Downloads depend on YouTube. If YouTube changes something, downloads can stop working until Tunes is updated.
-- Brand-new songs sometimes reach Spotify a few days before they're in Tunes' catalog. Until then, you can import them from YouTube.
-- Music videos play in standard quality.
-- Google Home and Nest speakers work over Bluetooth after pairing them in the Google Home app.
-
----
+- Tunes is a personal project. It isn't on the App Store and comes with no guarantees.
+- Downloads depend on YouTube. If YouTube changes something, downloads can stop until Tunes is updated.
+- Brand-new songs can take a few days to show up in search. Until then, you can import them from YouTube.
+- Apps installed with a free Apple Account need a refresh in SideStore every 7 days. Nothing is lost if you forget.
 
 <details>
-<summary>For developers</summary>
+<summary><b>For developers</b></summary>
+<br>
 
-SwiftUI app for iOS 17+. The Xcode project is generated with XcodeGen, and GitHub Actions builds an unsigned `.ipa` on every push to `main`, published under Releases as version `1.<build number>`.
+A SwiftUI app for iOS 17 and newer. The Xcode project is generated with XcodeGen, and GitHub Actions builds an unsigned `.ipa` and publishes it under Releases as version `1.<build number>`. You don't need a Mac: fork the repo, enable Actions and run **Build IPA**.
 
 ```
 ios/project.yml            XcodeGen spec
 ios/Tunes/App              App entry, root view, navigation
-ios/Tunes/Core             Models, settings, storage, network status
-ios/Tunes/Services         Catalog, YouTube, lyrics, charts, imports, audio analysis
+ios/Tunes/Core             Models, settings, storage, fonts
+ios/Tunes/Services         Catalog, YouTube, lyrics, charts, imports, scrobbling
 ios/Tunes/Stores           Library, playlists, stats, backups
 ios/Tunes/Playback         Audio engine (gapless, crossfade, EQ) and player
-ios/Tunes/UI               Every screen
-ios/Tunes/Assets.xcassets  App icons and colors
+ios/Tunes/UI               Every screen, including Wrapped and its themes
+ios/Tunes/Resources        Bundled fonts (SIL Open Font License)
 ```
 </details>

@@ -50,25 +50,20 @@ struct WType {
 // MARK: - Themes
 
 enum WrappedStyle: String, CaseIterable, Identifiable {
-    case classic, topo, aurora, editorial, shapes, waves, dots, stripes
-    case vinyl, riso, drive, lava, poster, arcade, collage
+    case classic, terrain, aurora, shapes, vinyl, riso, drive, lava, poster, arcade, collage
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .topo: "Topo"
         case .classic: "Classic"
+        case .terrain: "Terrain"
         case .aurora: "Aurora"
-        case .editorial: "Editorial"
         case .shapes: "Shapes"
-        case .waves: "Waves"
-        case .dots: "Dots"
-        case .stripes: "Stripes"
         case .vinyl: "Vinyl"
-        case .riso: "Riso print"
+        case .riso: "Riso"
         case .drive: "Night Drive"
-        case .lava: "Lava glass"
+        case .lava: "Lava"
         case .poster: "Poster"
         case .arcade: "Arcade"
         case .collage: "Collage"
@@ -77,36 +72,17 @@ enum WrappedStyle: String, CaseIterable, Identifiable {
 
     var blurb: String {
         switch self {
-        case .topo: "Contour lines that move with the beat"
-        case .classic: "Soft floating color"
-        case .aurora: "Ribbons of light"
-        case .editorial: "Clean, magazine-style"
-        case .shapes: "Bold, playful shapes"
-        case .waves: "Rolling waves"
-        case .dots: "Dots rippling on the beat"
-        case .stripes: "Sliding color bands"
-        case .vinyl: "A spinning record"
-        case .riso: "Two-color printed zine"
-        case .drive: "Neon synthwave road"
-        case .lava: "Liquid behind frosted glass"
-        case .poster: "Swiss poster, huge numbers"
-        case .arcade: "8-bit pixels and scanlines"
-        case .collage: "Torn paper, tape and stickers"
-        }
-    }
-
-    var isGeneral: Bool {
-        switch self {
-        case .topo, .classic, .aurora, .editorial, .shapes, .waves, .dots, .stripes: true
-        default: false
-        }
-    }
-
-    /// Light backgrounds (dark text) in their usual variations.
-    var isLight: Bool {
-        switch self {
-        case .editorial, .shapes, .riso, .poster, .collage: true
-        default: false
+        case .classic: "Soft color, slowly drifting"
+        case .terrain: "Contour maps that shift with the beat"
+        case .aurora: "Northern lights over a still lake"
+        case .shapes: "Bold shapes and stripes"
+        case .vinyl: "Your year on a spinning record"
+        case .riso: "A two-color printed zine"
+        case .drive: "Neon roads and vaporwave sunsets"
+        case .lava: "Warm blobs that melt together"
+        case .poster: "A different poster on every slide"
+        case .arcade: "Old-school games and high scores"
+        case .collage: "Tickets, polaroids and tape"
         }
     }
 
@@ -115,38 +91,38 @@ enum WrappedStyle: String, CaseIterable, Identifiable {
         switch self {
         case .shapes: 280
         case .collage: 270
-        case .stripes: 250
-        case .vinyl: 290
-        case .lava: 112
         default: 70
         }
     }
 
-    /// Room kept free at the bottom (Arcade's equalizer, Poster's ticker).
+    /// Room kept free at the bottom (Arcade's equalizer, Poster's ticker, Night Drive's road).
     var contentBottom: CGFloat {
         switch self {
         case .arcade: 170
         case .poster: 76
         case .drive: 236
-        case .waves: 200
         default: 40
+        }
+    }
+
+    /// How many frames a second the background needs. The slow, heavy ones run at 30.
+    var fps: Double {
+        switch self {
+        case .lava, .riso: 30
+        default: 60
         }
     }
 
     var type: WType {
         switch self {
-        case .topo: WType(display: .interTight, displayWeight: 900, kicker: .interTight, body: .interTight)
+        case .terrain: WType(display: .interTight, displayWeight: 900, kicker: .interTight, body: .interTight)
         case .classic: WType(display: .systemRounded, displayWeight: 900, tracking: 0, kicker: .system, kickerWeight: 800, body: .system, bodyWeight: 600)
         case .aurora: WType(display: .outfit, displayWeight: 800, kicker: .outfit, kickerWeight: 600, body: .outfit, bodyWeight: 400)
-        case .editorial: WType(display: .fraunces, displayWeight: 400, displayScale: 1.08, tracking: -1, kicker: .interTight, kickerWeight: 600, kickerSize: 12, body: .interTight, bodyWeight: 400)
         case .shapes: WType(display: .jakarta, displayWeight: 800, kicker: .jakarta, body: .jakarta)
-        case .waves: WType(display: .manrope, displayWeight: 800, kicker: .manrope, body: .manrope)
-        case .dots: WType(display: .dmSans, displayWeight: 800, kicker: .dmSans, body: .dmSans, bodyWeight: 400)
-        case .stripes: WType(display: .sora, displayWeight: 800, kicker: .sora, kickerWeight: 600, body: .sora, bodyWeight: 400)
         case .vinyl: WType(display: .spaceGrotesk, displayWeight: 700, tracking: -1.5, kicker: .spaceMonoBold, kickerSize: 12, body: .spaceGrotesk, bodyWeight: 400)
         case .riso: WType(display: .bricolage, displayWeight: 800, displayScale: 1.06, tracking: -1.5, kicker: .dmMono, kickerWeight: 400, kickerSize: 12, body: .dmMono, bodyWeight: 400, bodyScale: 0.92)
         case .drive: WType(display: .orbitron, displayWeight: 900, displayScale: 0.78, uppercase: true, tracking: 1, kicker: .orbitron, kickerWeight: 500, kickerSize: 11, body: .sora, bodyWeight: 400)
-        case .lava: WType(display: .instrumentSerifItalic, displayWeight: 400, displayScale: 1.15, tracking: 0, kicker: .manrope, kickerWeight: 600, kickerSize: 12, body: .manrope, bodyWeight: 500)
+        case .lava: WType(display: .fraunces, displayWeight: 800, displayScale: 1.02, tracking: -0.5, kicker: .manrope, kickerWeight: 700, kickerSize: 12, body: .manrope, bodyWeight: 500)
         case .poster: WType(display: .anton, displayWeight: 400, displayScale: 1.1, uppercase: true, tracking: 0, kicker: .spaceMono, kickerWeight: 400, kickerSize: 11, body: .spaceMono, bodyWeight: 400, bodyScale: 0.88)
         case .arcade: WType(display: .pressStart, displayWeight: 400, displayScale: 0.5, uppercase: true, tracking: 0, kicker: .pressStart, kickerWeight: 400, kickerSize: 9, body: .vt323, bodyWeight: 400, bodyScale: 1.35)
         case .collage: WType(display: .fraunces, displayWeight: 800, tracking: -0.8, kicker: .courierPrime, kickerWeight: 400, kickerSize: 12, body: .courierPrime, bodyWeight: 400, bodyScale: 0.95, note: .caveat)
@@ -155,12 +131,12 @@ enum WrappedStyle: String, CaseIterable, Identifiable {
 
     var variations: [WPalette] {
         switch self {
-        case .topo: [
+        case .terrain: [
+            WPalette("#F1EADB", "#B45309", "#78716C", ink: "#292524"),
             WPalette("#120E1F", "#FDBA74", "#F97316", ink: "#FFF7ED"),
             WPalette("#0B3B2E", "#A7F3D0", "#34D399", ink: "#ECFDF5"),
             WPalette("#2A0A1A", "#F9A8D4", "#EC4899", ink: "#FDF2F8"),
             WPalette("#1E1B4B", "#C4B5FD", "#8B5CF6", ink: "#F5F3FF"),
-            WPalette("#1C1917", "#FDE047", "#EAB308", ink: "#FEFCE8"),
             WPalette("#0B1230", "#7DD3FC", "#38BDF8", ink: "#F0F9FF")]
         case .classic: [
             WPalette("#7C3AED", "#EC4899", "#F59E0B", ink: "#FFFFFF"),
@@ -172,41 +148,17 @@ enum WrappedStyle: String, CaseIterable, Identifiable {
             WPalette("#BE123C", "#FB923C", "#4C0519", ink: "#FFFFFF"),
             WPalette("#F5F5F4", "#F9A8D4", "#93C5FD", ink: "#1C1917")]
         case .aurora: [
-            WPalette("#060B1A", "#22D3EE", "#A3E635", "#818CF8", ink: "#FFFFFF"),
-            WPalette("#0D0620", "#A78BFA", "#F472B6", "#60A5FA", ink: "#FFFFFF"),
-            WPalette("#140A06", "#FB923C", "#FDE047", "#F472B6", ink: "#FFFFFF"),
-            WPalette("#04110A", "#A3E635", "#34D399", "#22D3EE", ink: "#FFFFFF"),
-            WPalette("#12060A", "#F43F5E", "#FB923C", "#FACC15", ink: "#FFFFFF")]
-        case .editorial: [
-            WPalette("#FAFAF7", "#2563EB", ink: "#111111"),
-            WPalette("#111111", "#FAFAFA", ink: "#FAFAFA"),
-            WPalette("#F4F1E8", "#15803D", ink: "#14210F"),
-            WPalette("#FAF7F2", "#EA580C", ink: "#1C1917"),
-            WPalette("#FFF5F5", "#BE185D", ink: "#1F0A12")]
+            WPalette("#040814", "#34D399", "#22D3EE", "#A78BFA", ink: "#FFFFFF"),
+            WPalette("#070414", "#A3E635", "#F472B6", "#818CF8", ink: "#FFFFFF"),
+            WPalette("#03100C", "#4ADE80", "#2DD4BF", "#F0ABFC", ink: "#FFFFFF"),
+            WPalette("#0A0614", "#F472B6", "#A78BFA", "#60A5FA", ink: "#FFFFFF"),
+            WPalette("#020A12", "#22D3EE", "#34D399", "#FDE68A", ink: "#FFFFFF")]
         case .shapes: [
             WPalette("#F5F1E8", "#2563EB", "#F59E0B", "#EF4444", "#10B981", ink: "#111827"),
-            WPalette("#FDF6F0", "#A5B4FC", "#FDBA74", "#F9A8D4", "#86EFAC", ink: "#1F2937"),
-            WPalette("#EFE7DA", "#B45309", "#65A30D", "#92400E", "#0F766E", ink: "#1C1917"),
-            WPalette("#FFF7FB", "#EC4899", "#8B5CF6", "#22D3EE", "#FACC15", ink: "#3B0764"),
-            WPalette("#F4F4F5", "#18181B", "#71717A", "#A1A1AA", "#3F3F46", ink: "#09090B")]
-        case .waves: [
-            WPalette("#0C4A6E", "#0EA5E9", "#38BDF8", "#7DD3FC", ink: "#F0F9FF"),
-            WPalette("#064E3B", "#10B981", "#34D399", "#6EE7B7", ink: "#ECFDF5"),
-            WPalette("#431407", "#EA580C", "#FB923C", "#FDBA74", ink: "#FFF7ED"),
-            WPalette("#14532D", "#16A34A", "#4ADE80", "#BBF7D0", ink: "#F0FDF4"),
-            WPalette("#0F172A", "#334155", "#475569", "#94A3B8", ink: "#F8FAFC")]
-        case .dots: [
-            WPalette("#0A0A0A", "#A3E635", ink: "#FAFAFA"),
-            WPalette("#020617", "#7DD3FC", ink: "#F8FAFC"),
-            WPalette("#0C0A09", "#FBBF24", ink: "#FAFAF9"),
-            WPalette("#0A0A0A", "#FAFAFA", ink: "#FAFAFA"),
-            WPalette("#0B0618", "#C084FC", ink: "#FAF5FF")]
-        case .stripes: [
-            WPalette("#111111", "#F97316", ink: "#FFFFFF", extra: ["#F97316", "#FACC15", "#22C55E", "#3B82F6", "#A855F7"]),
-            WPalette("#1C0A05", "#FB923C", ink: "#FFF7ED", extra: ["#7C2D12", "#EA580C", "#FB923C", "#FDBA74"]),
-            WPalette("#06141F", "#38BDF8", ink: "#F0F9FF", extra: ["#0C4A6E", "#0284C7", "#38BDF8", "#BAE6FD"]),
-            WPalette("#0A0A0A", "#D4D4D8", ink: "#FAFAFA", extra: ["#27272A", "#52525B", "#A1A1AA", "#E4E4E7"]),
-            WPalette("#0B0B14", "#F0ABFC", ink: "#FFFFFF", extra: ["#F0ABFC", "#22D3EE", "#A3E635", "#FDE047"])]
+            WPalette("#FDF6F0", "#818CF8", "#FB923C", "#F472B6", "#34D399", ink: "#1F2937"),
+            WPalette("#EFE7DA", "#B45309", "#65A30D", "#1D4ED8", "#0F766E", ink: "#1C1917"),
+            WPalette("#FFF7FB", "#EC4899", "#8B5CF6", "#06B6D4", "#F59E0B", ink: "#3B0764"),
+            WPalette("#111111", "#F97316", "#FACC15", "#22C55E", "#3B82F6", ink: "#FFFFFF")]
         case .vinyl: [
             WPalette("#0A0A0A", "#F97316", ink: "#FAFAF9"),
             WPalette("#0A0A0A", "#E11D48", ink: "#FAFAF9"),
@@ -221,24 +173,24 @@ enum WrappedStyle: String, CaseIterable, Identifiable {
             WPalette("#F5EFE6", "#FF4C65", "#1C1917", ink: "#1C1917"),
             WPalette("#F7F1E3", "#FFB511", "#1F3A93", ink: "#1C1917")]
         case .drive: [
-            WPalette("#05010F", "#E879F9", "#1E0B3A", "#7E22CE", ink: "#FDF4FF"),
-            WPalette("#02060F", "#22D3EE", "#082F49", "#0E7490", ink: "#ECFEFF"),
-            WPalette("#020A05", "#A3E635", "#052E16", "#166534", ink: "#F7FEE7"),
-            WPalette("#0F0207", "#FB7185", "#3F0A1E", "#BE123C", ink: "#FFF1F2"),
-            WPalette("#02040F", "#BAE6FD", "#0F172A", "#1E3A8A", ink: "#F0F9FF")]
+            // ground, neon, sky top, sky at the horizon, sun top · extra: sun bottom, second neon
+            WPalette("#12002A", "#FF4FD8", "#140026", "#FF7A9E", "#FFE66D", ink: "#FDF4FF", extra: ["#FF3CAC", "#7EF9FF"]),
+            WPalette("#020617", "#22D3EE", "#020617", "#7C3AED", "#FDE68A", ink: "#ECFEFF", extra: ["#F472B6", "#E879F9"]),
+            WPalette("#1A0510", "#FB923C", "#1E0B3A", "#F97316", "#FEF08A", ink: "#FFF7ED", extra: ["#EC4899", "#22D3EE"]),
+            WPalette("#03140F", "#2DD4BF", "#041F1A", "#A855F7", "#FDE047", ink: "#F0FDFA", extra: ["#F43F5E", "#A3E635"])]
         case .lava: [
-            WPalette("#A78BFA", "#A78BFA", "#38BDF8", "#F472B6", "#34D399", ink: "#FFFFFF"),
-            WPalette("#FB923C", "#FB923C", "#F472B6", "#FDE047", "#F97316", ink: "#FFFFFF"),
-            WPalette("#22D3EE", "#22D3EE", "#34D399", "#818CF8", "#2DD4BF", ink: "#FFFFFF"),
-            WPalette("#C084FC", "#C084FC", "#F0ABFC", "#A5B4FC", "#F9A8D4", ink: "#FFFFFF"),
-            WPalette("#FB7185", "#FB7185", "#F43F5E", "#FDBA74", "#E11D48", ink: "#FFFFFF"),
-            WPalette("#14B8A6", "#84CC16", "#22C55E", "#14B8A6", "#0EA5E9", ink: "#FFFFFF")]
+            WPalette("#14060D", "#FF6A3D", "#FF3D7F", "#FFB347", ink: "#FFF4E0"),
+            WPalette("#0B0A1F", "#7C3AED", "#EC4899", "#38BDF8", ink: "#F5F3FF"),
+            WPalette("#04140F", "#10B981", "#A3E635", "#22D3EE", ink: "#ECFDF5"),
+            WPalette("#1A0B02", "#F97316", "#FACC15", "#EF4444", ink: "#FFF7ED"),
+            WPalette("#0A1022", "#38BDF8", "#818CF8", "#F472B6", ink: "#F0F9FF")]
         case .poster: [
             WPalette("#F5F5F0", "#2563EB", ink: "#111111"),
             WPalette("#111111", "#FACC15", ink: "#FAFAFA"),
             WPalette("#E11D48", "#FFF1F2", ink: "#111111"),
             WPalette("#F1EDE2", "#15803D", ink: "#111111"),
-            WPalette("#FFFFFF", "#EA580C", ink: "#111111")]
+            WPalette("#FFFFFF", "#EA580C", ink: "#111111"),
+            WPalette("#0F172A", "#F97316", ink: "#F8FAFC")]
         case .arcade: [
             WPalette("#07070D", "#22D3EE", "#FDE047", "#F43F5E", ink: "#F8FAFC"),
             WPalette("#0A050D", "#F472B6", "#FDE047", "#22D3EE", ink: "#F8FAFC"),
@@ -254,31 +206,53 @@ enum WrappedStyle: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Light backgrounds (dark text) in their usual variations.
+    var isLight: Bool {
+        switch self {
+        case .shapes, .riso, .poster, .collage: true
+        default: false
+        }
+    }
+
     /// The colors a mood slide uses in this theme.
     func palette(for mood: WMood) -> WPalette {
-        if self == .classic || self == .lava {
+        if self == .classic {
             switch mood {
-            case .romantic: return WPalette("#E11D48", "#FB7185", "#9F1239", "#F43F5E", "#FDA4AF", ink: "#FFFFFF", extra: ["#FB7185", "#F43F5E", "#FDA4AF", "#E11D48"])
-            case .violet: return WPalette("#4C1D95", "#8B5CF6", "#C084FC", "#6366F1", "#A78BFA", ink: "#FFFFFF", extra: ["#8B5CF6", "#C084FC", "#6366F1", "#A78BFA"])
-            case .gold: return WPalette("#CA8A04", "#FACC15", "#F59E0B", "#FDE047", "#EAB308", ink: "#422006", extra: ["#FACC15", "#F59E0B", "#FDE047", "#EAB308"])
-            case .night: return WPalette("#0B1230", "#1E3A8A", "#38BDF8", "#312E81", "#0EA5E9", ink: "#F0F9FF", extra: ["#1E3A8A", "#38BDF8", "#312E81", "#0EA5E9"])
+            case .romantic: return WPalette("#E11D48", "#FB7185", "#9F1239", "#F43F5E", "#FDA4AF", ink: "#FFFFFF")
+            case .violet: return WPalette("#4C1D95", "#8B5CF6", "#C084FC", "#6366F1", "#A78BFA", ink: "#FFFFFF")
+            case .gold: return WPalette("#CA8A04", "#FACC15", "#F59E0B", "#FDE047", "#EAB308", ink: "#422006")
+            case .night: return WPalette("#0B1230", "#1E3A8A", "#38BDF8", "#312E81", "#0EA5E9", ink: "#F0F9FF")
+            }
+        }
+        if self == .drive {
+            switch mood {
+            case .romantic: return WPalette("#1A0410", "#FB7185", "#1A0410", "#E11D48", "#FECDD3", ink: "#FFF1F2", extra: ["#F43F5E", "#FDA4AF"])
+            case .violet: return WPalette("#0E0726", "#A78BFA", "#0E0726", "#7C3AED", "#F5D0FE", ink: "#F5F3FF", extra: ["#C084FC", "#22D3EE"])
+            case .gold: return WPalette("#140C02", "#FACC15", "#1C1003", "#EA580C", "#FEF9C3", ink: "#FEFCE8", extra: ["#F59E0B", "#FDE68A"])
+            case .night: return WPalette("#020617", "#38BDF8", "#020617", "#1E3A8A", "#E0F2FE", ink: "#F0F9FF", extra: ["#60A5FA", "#7DD3FC"])
             }
         }
         if isLight {
             switch mood {
-            case .romantic: return WPalette("#FFF1F2", "#E11D48", "#FB7185", "#9F1239", "#FDA4AF", ink: "#4C0519", extra: ["#E11D48", "#FB7185", "#9F1239", "#FDA4AF"])
-            case .violet: return WPalette("#F5F3FF", "#7C3AED", "#C4B5FD", "#4C1D95", "#A78BFA", ink: "#2E1065", extra: ["#7C3AED", "#C4B5FD", "#4C1D95", "#A78BFA"])
-            case .gold: return WPalette("#FEFCE8", "#CA8A04", "#FACC15", "#A16207", "#FDE047", ink: "#422006", extra: ["#CA8A04", "#FACC15", "#A16207", "#FDE047"])
-            case .night: return WPalette("#E0F2FE", "#1E3A8A", "#0EA5E9", "#312E81", "#38BDF8", ink: "#0B1230", extra: ["#1E3A8A", "#0EA5E9", "#312E81", "#38BDF8"])
+            case .romantic: return WPalette("#FFF1F2", "#E11D48", "#FB7185", "#9F1239", "#FDA4AF", ink: "#4C0519")
+            case .violet: return WPalette("#F5F3FF", "#7C3AED", "#C4B5FD", "#4C1D95", "#A78BFA", ink: "#2E1065")
+            case .gold: return WPalette("#FEFCE8", "#CA8A04", "#FACC15", "#A16207", "#FDE047", ink: "#422006")
+            case .night: return WPalette("#E0F2FE", "#1E3A8A", "#0EA5E9", "#312E81", "#38BDF8", ink: "#0B1230")
             }
         }
+        let dark = self == .vinyl
         switch mood {
-        case .romantic: return WPalette(self == .vinyl ? "#0A0A0A" : "#2A0612", "#E11D48", "#FB7185", "#FDA4AF", "#BE123C", ink: "#FFF1F2", extra: ["#BE123C", "#E11D48", "#FB7185", "#FDA4AF"])
-        case .violet: return WPalette(self == .vinyl ? "#0A0A0A" : "#1E1B4B", "#8B5CF6", "#C4B5FD", "#6D28D9", "#A78BFA", ink: "#F5F3FF", extra: ["#4C1D95", "#8B5CF6", "#C4B5FD", "#A78BFA"])
-        case .gold: return WPalette(self == .vinyl ? "#0A0A0A" : "#422006", "#FACC15", "#FDE68A", "#CA8A04", "#EAB308", ink: "#FEFCE8", extra: ["#A16207", "#EAB308", "#FACC15", "#FDE68A"])
-        case .night: return WPalette("#070B19", "#38BDF8", "#1E3A8A", "#7DD3FC", "#0EA5E9", ink: "#F0F9FF", extra: ["#1E3A8A", "#0EA5E9", "#38BDF8", "#7DD3FC"])
+        case .romantic: return WPalette(dark ? "#0A0A0A" : "#2A0612", "#E11D48", "#FB7185", "#FDA4AF", "#BE123C", ink: "#FFF1F2")
+        case .violet: return WPalette(dark ? "#0A0A0A" : "#1E1B4B", "#8B5CF6", "#C4B5FD", "#6D28D9", "#A78BFA", ink: "#F5F3FF")
+        case .gold: return WPalette(dark ? "#0A0A0A" : "#422006", "#FACC15", "#FDE68A", "#CA8A04", "#EAB308", ink: "#FEFCE8")
+        case .night: return WPalette("#070B19", "#38BDF8", "#1E3A8A", "#7DD3FC", "#0EA5E9", ink: "#F0F9FF")
         }
     }
+}
+
+extension WPalette {
+    /// True when the background is light enough for dark text.
+    var isLight: Bool { RGBA(bg).luminance > 0.55 }
 }
 
 // MARK: - Environment
@@ -286,6 +260,8 @@ enum WrappedStyle: String, CaseIterable, Identifiable {
 struct WrappedLook: Equatable {
     var style: WrappedStyle = .classic
     var palette: WPalette = WrappedStyle.classic.variations[0]
+    /// Which scene the background draws (Night Drive's highway or beach, Shapes or Stripes…).
+    var scene: Int = 0
 }
 
 private struct WrappedLookKey: EnvironmentKey {
@@ -374,6 +350,7 @@ struct RGBA {
         UIColor(c).getRed(&r, green: &g, blue: &b, alpha: &a)
         self.r = r; self.g = g; self.b = b; self.a = a
     }
+    var luminance: Double { 0.2126 * r + 0.7152 * g + 0.0722 * b }
     static func mix(_ x: Color, _ y: Color, _ k: Double) -> Color {
         let p = RGBA(x), q = RGBA(y)
         return Color(.sRGB, red: p.r + (q.r - p.r) * k, green: p.g + (q.g - p.g) * k, blue: p.b + (q.b - p.b) * k, opacity: p.a + (q.a - p.a) * k)
@@ -393,10 +370,13 @@ extension WPalette {
         if x.extra.count == y.extra.count { out.extra = zip(x.extra, y.extra).map { RGBA.mix($0, $1, k) } }
         return out
     }
+
+    /// An extra color, or a fallback when the palette has none.
+    func x(_ i: Int, _ fallback: Color) -> Color { extra.indices.contains(i) ? extra[i] : fallback }
 }
 
 /// Draws a theme's moving background. `layout` is the slide number: each slide gets its own arrangement, and a new
-/// slide (or theme, or colors) blends in smoothly from the last. `beat` pulses on each beat of the song playing.
+/// slide (or theme, scene or colors) blends in smoothly from the last. `beat` pulses on each beat of the song playing.
 struct WrappedStyleBackground: View {
     let look: WrappedLook
     var layout: Int = 0
@@ -415,7 +395,7 @@ struct WrappedStyleBackground: View {
 
     var body: some View {
         let moving = !still && !reduceMotion && AppModel.shared.prefs.data.animations
-        let fps: Double = ProcessInfo.processInfo.isLowPowerModeEnabled ? 30 : 60
+        let fps: Double = ProcessInfo.processInfo.isLowPowerModeEnabled ? min(30, look.style.fps) : look.style.fps
         let now = Snap(look: look, layout: layout, place: place)
         TimelineView(.animation(minimumInterval: 1 / fps, paused: !moving && from == nil)) { ctx in
             let t = moving ? ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 10_000) : 12
@@ -426,7 +406,7 @@ struct WrappedStyleBackground: View {
             let k = raw * raw * (3 - 2 * raw) // smoothstep
             let old = raw < 1 ? from : nil
             Canvas(rendersAsynchronously: true) { gc, size in
-                if let old, old.look.style != now.look.style || old.place != now.place {
+                if let old, old.look.style != now.look.style || old.look.scene != now.look.scene || old.place != now.place {
                     // A different theme or scene: the old one fades out under the new one.
                     Self.draw(old, lay: WLay(old.layout, now.layout, k), &gc, size, t, beat, tempo)
                     var top = gc
@@ -445,7 +425,13 @@ struct WrappedStyleBackground: View {
         .background(place == nil ? look.palette.bg : Color(hex: "#070B19"))
         .onChange(of: now) { old, _ in
             from = old
-            changed = .now
+            let stamp = Date.now
+            changed = stamp
+            // Once the blend is done, forget the old look so a still background can stop redrawing.
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(blend + 0.1))
+                if changed == stamp { from = nil }
+            }
         }
     }
 
@@ -453,31 +439,29 @@ struct WrappedStyleBackground: View {
         if let p = s.place {
             PlacePainter.paint(p, &gc, size, t)
         } else {
-            WPainter.paint(s.look.style, s.look.palette, lay, &gc, size, t, beat, tempo)
+            WPainter.paint(s.look.style, s.look.palette, lay, s.look.scene, &gc, size, t, beat, tempo)
         }
     }
 }
 
 /// The drawing for each theme. Everything is drawn in one canvas, with soft gradients instead of blur, so it stays smooth.
 enum WPainter {
-    static func paint(_ style: WrappedStyle, _ p: WPalette, _ lay: WLay, _ gc: inout GraphicsContext, _ s: CGSize, _ t: Double, _ beat: Double, _ tempo: Double) {
+    static func paint(_ style: WrappedStyle, _ p: WPalette, _ lay: WLay, _ scene: Int, _ gc: inout GraphicsContext, _ s: CGSize,
+                      _ t: Double, _ beat: Double, _ tempo: Double) {
         gc.fill(Path(CGRect(origin: .zero, size: s)), with: .color(p.bg))
         switch style {
-        case .topo: topo(p, lay, &gc, s, t, beat)
+        case .terrain: terrain(p, lay, scene, &gc, s, t, beat)
         case .classic: classic(p, lay, &gc, s, t, beat)
         case .aurora: aurora(p, lay, &gc, s, t, beat)
-        case .editorial: editorial(p, lay, &gc, s, t)
-        case .shapes: shapes(p, lay, &gc, s, t, beat)
-        case .waves: waves(p, lay, &gc, s, t, tempo, beat)
-        case .dots: dots(p, lay, &gc, s, t, beat)
-        case .stripes: stripes(p, lay, &gc, s, t, tempo)
-        case .vinyl: vinyl(p, lay, &gc, s, t, tempo)
+        case .shapes:
+            if scene == 1 { stripes(p, lay, &gc, s, t, tempo) } else if scene == 2 { paper(p, &gc, s, specks: 160) } else { shapes(p, lay, &gc, s, t, beat) }
+        case .vinyl: vinyl(p, lay, &gc, s, t)
         case .riso: riso(p, lay, &gc, s, t)
-        case .drive: drive(p, lay, &gc, s, t, tempo, beat)
+        case .drive: drive(p, lay, scene, &gc, s, t, tempo, beat)
         case .lava: lava(p, lay, &gc, s, t)
-        case .poster: poster(p, lay, &gc, s, t)
-        case .arcade: arcade(p, lay, &gc, s, t, beat)
-        case .collage: collage(p, lay, &gc, s, t)
+        case .poster: if scene == 1 { paper(p, &gc, s, specks: 360) } else { poster(p, lay, &gc, s, t) }
+        case .arcade: arcade(p, lay, scene, &gc, s, t, beat)
+        case .collage: if scene == 1 { paper(p, &gc, s, specks: 420) } else { collage(p, lay, &gc, s, t) }
         }
     }
 
@@ -496,85 +480,233 @@ enum WPainter {
                                       center: c, startRadius: 0, endRadius: r))
     }
 
-    // Contour lines around two drifting centers, swelling a little on the beat. Each slide moves the centers.
-    static func topo(_ p: WPalette, _ lay: WLay, _ gc: inout GraphicsContext, _ s: CGSize, _ t: Double, _ beat: Double) {
-        let centers: [(CGPoint, Double, Int)] = [
-            (CGPoint(x: s.width * (0.15 + 0.75 * lay.r(1)) + 18 * sin(t * 0.07), y: s.height * (0.08 + 0.3 * lay.r(2)) + 14 * cos(t * 0.05)), lay.r(3) * 6, 15),
-            (CGPoint(x: s.width * (0.1 + 0.8 * lay.r(4)) + 20 * cos(t * 0.06), y: s.height * (0.7 + 0.25 * lay.r(5)) + 12 * sin(t * 0.08)), lay.r(6) * 6, 11)
-        ]
-        let spread = 22 + 10 * lay.r(7)
-        for (ci, (c, seed, rings)) in centers.enumerated() {
-            var lines = Path(), accents = Path()
-            for i in 0..<rings {
-                let r = (30 + Double(i) * spread) * (1 + 0.025 * beat)
-                var path = Path()
-                let n = 64
-                for k in 0...n {
-                    let a = Double(k) / Double(n) * 2 * .pi
-                    let rr = r * (1 + 0.12 * sin(3 * a + seed + Double(i) * 0.18 + t * 0.15) + 0.06 * sin(5 * a - seed - Double(i) * 0.11 - t * 0.1))
-                    let pt = CGPoint(x: c.x + rr * cos(a), y: c.y + rr * sin(a))
-                    if k == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
-                }
-                path.closeSubpath()
-                if i % 4 == 0 { accents.addPath(path) } else { lines.addPath(path) }
-            }
-            let fade = ci == 0 ? 1.0 : 0.75
-            gc.stroke(lines, with: .color(p.b.opacity((0.32 + 0.12 * beat) * fade)), lineWidth: 1.1)
-            gc.stroke(accents, with: .color(p.a.opacity((0.55 + 0.15 * beat) * fade)), lineWidth: 1.6)
+    /// Plain paper with a little grain, for slides that draw their own artwork on top.
+    static func paper(_ p: WPalette, _ gc: inout GraphicsContext, _ s: CGSize, specks: Int) {
+        var rng = SeededRNG(seed: 5)
+        var dark = Path(), light = Path()
+        for i in 0..<specks {
+            let x = Double.random(in: 0...1, using: &rng) * s.width
+            let y = Double.random(in: 0...1, using: &rng) * s.height
+            let r = Double.random(in: 0.4...1.3, using: &rng)
+            if i % 3 == 0 { light.addRect(CGRect(x: x, y: y, width: r, height: r)) } else { dark.addRect(CGRect(x: x, y: y, width: r, height: r)) }
         }
+        gc.fill(dark, with: .color(p.ink.opacity(0.07)))
+        gc.fill(light, with: .color(.white.opacity(0.18)))
     }
+
+    // MARK: Terrain
+
+    /// A height map of a few slowly drifting hills, drawn as contour lines (marching squares). Lines of one map
+    /// can merge, split and nest, but never cross. Scene 1 puts a big summit in the middle, scene 2 a peak on the right.
+    static func terrain(_ p: WPalette, _ lay: WLay, _ scene: Int, _ gc: inout GraphicsContext, _ s: CGSize, _ t: Double, _ beat: Double) {
+        let cell: CGFloat = 11
+        let cols = Int(s.width / cell) + 2, rows = Int(s.height / cell) + 2
+        let w = Double(s.width), h = Double(s.height)
+        var hx = [Double](repeating: 0, count: 5), hy = hx, ha = hx, hs = hx
+        for i in 0..<5 {
+            let k = Double(i)
+            hx[i] = w * (0.05 + 0.9 * lay.r(i * 3 + 1)) + 26 * sin(t * 0.05 + k * 1.9)
+            hy[i] = h * (0.04 + 0.92 * lay.r(i * 3 + 2)) + 22 * cos(t * 0.04 + k * 1.3)
+            ha[i] = 0.5 + 0.6 * lay.r(i * 3 + 3)
+            hs[i] = w * (0.15 + 0.13 * lay.r(i + 40))
+        }
+        if scene == 1 { hx[0] = w * 0.5 + 6 * sin(t * 0.1); hy[0] = h * 0.3; ha[0] = 1.75; hs[0] = w * 0.3 }
+        if scene == 2 { hx[0] = w * 0.62; hy[0] = h * 0.3 + 4 * sin(t * 0.1); ha[0] = 1.45; hs[0] = w * 0.21 }
+        let swell = 1 + 0.035 * beat
+        var v = [Double](repeating: 0, count: cols * rows)
+        for r in 0..<rows {
+            let y = Double(r) * Double(cell)
+            for c in 0..<cols {
+                let x = Double(c) * Double(cell)
+                var f = 0.1 * sin(x * 0.011 + y * 0.006 + t * 0.06)
+                for i in 0..<5 {
+                    let dx = x - hx[i], dy = y - hy[i]
+                    f += ha[i] * exp(-(dx * dx + dy * dy) / (2 * hs[i] * hs[i]))
+                }
+                v[r * cols + c] = f * swell
+            }
+        }
+        var minor = Path(), major = Path()
+        let step = 0.11
+        for li in 1...17 {
+            let level = Double(li) * step
+            let isMajor = li % 5 == 0
+            for r in 0..<(rows - 1) {
+                for c in 0..<(cols - 1) {
+                    let tl = v[r * cols + c], tr = v[r * cols + c + 1]
+                    let br = v[(r + 1) * cols + c + 1], bl = v[(r + 1) * cols + c]
+                    var idx = 0
+                    if tl > level { idx |= 8 }
+                    if tr > level { idx |= 4 }
+                    if br > level { idx |= 2 }
+                    if bl > level { idx |= 1 }
+                    if idx == 0 || idx == 15 { continue }
+                    let x0 = CGFloat(c) * cell, y0 = CGFloat(r) * cell
+                    let top = CGPoint(x: x0 + cell * CGFloat((level - tl) / (tr - tl)), y: y0)
+                    let right = CGPoint(x: x0 + cell, y: y0 + cell * CGFloat((level - tr) / (br - tr)))
+                    let bottom = CGPoint(x: x0 + cell * CGFloat((level - bl) / (br - bl)), y: y0 + cell)
+                    let left = CGPoint(x: x0, y: y0 + cell * CGFloat((level - tl) / (bl - tl)))
+                    let center = (tl + tr + br + bl) / 4 > level
+                    func seg(_ a: CGPoint, _ b: CGPoint) {
+                        if isMajor { major.move(to: a); major.addLine(to: b) } else { minor.move(to: a); minor.addLine(to: b) }
+                    }
+                    switch idx {
+                    case 1, 14: seg(left, bottom)
+                    case 2, 13: seg(bottom, right)
+                    case 3, 12: seg(left, right)
+                    case 4, 11: seg(top, right)
+                    case 6, 9: seg(top, bottom)
+                    case 7, 8: seg(left, top)
+                    case 5: if center { seg(left, top); seg(bottom, right) } else { seg(top, right); seg(left, bottom) }
+                    case 10: if center { seg(top, right); seg(left, bottom) } else { seg(left, top); seg(bottom, right) }
+                    default: break
+                    }
+                }
+            }
+        }
+        let style = StrokeStyle(lineWidth: 1, lineCap: .round, lineJoin: .round)
+        gc.stroke(minor, with: .color(p.b.opacity(0.42 + 0.12 * beat)), style: style)
+        gc.stroke(major, with: .color(p.a.opacity(0.75)), style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
+    }
+
+    // MARK: Classic
 
     // The original Wrapped look: big soft blobs, drifting to new spots on every slide.
     static func classic(_ p: WPalette, _ lay: WLay, _ gc: inout GraphicsContext, _ s: CGSize, _ t: Double, _ beat: Double) {
         let colors = [p.a, p.b, p.c, p.a, p.b]
+        let slow = t * 0.65
         for i in 0..<5 {
             let k = Double(i) + lay.r(i + 20) * 5
-            let x = s.width * (0.5 + 0.42 * sin(t * 0.21 + k * 1.7))
-            let y = s.height * (0.5 + 0.4 * cos(t * 0.17 + k * 2.3))
-            let r = s.width * (0.62 + 0.18 * sin(t * 0.3 + k)) * (1 + 0.03 * beat)
+            let x = s.width * (0.5 + 0.42 * sin(slow * 0.21 + k * 1.7))
+            let y = s.height * (0.5 + 0.4 * cos(slow * 0.17 + k * 2.3))
+            let r = s.width * (0.62 + 0.18 * sin(slow * 0.3 + k)) * (1 + 0.03 * beat)
             soft(&gc, CGPoint(x: x, y: y), r, colors[i], 0.8)
         }
     }
 
-    // Ribbons of light swaying across the top; each slide changes their tilt and spread.
+    // MARK: Aurora
+
+    /// Northern lights: three curtains with bright lower edges and rays reaching up, over mountains and a lake that
+    /// mirrors them. Each slide changes where the curtains hang and how they lean.
     static func aurora(_ p: WPalette, _ lay: WLay, _ gc: inout GraphicsContext, _ s: CGSize, _ t: Double, _ beat: Double) {
-        let cols = [p.a, p.b, p.c, p.a, p.b]
-        let lean = lay.s(1) * 80
-        for i in 0..<5 {
-            let k = Double(i)
-            let x = s.width * (-0.15 + k * 0.27 + 0.1 * lay.s(i + 2)) + 30 * sin(t * 0.35 + k * 1.3)
-            let w = s.width * (0.3 + 0.12 * lay.r(i + 8))
-            let top = -s.height * 0.08
-            let h = s.height * (0.5 + 0.18 * lay.r(i + 14) + 0.05 * sin(t * 0.4 + k) + 0.03 * beat)
-            var path = Path()
-            let sway = 60 * sin(t * 0.25 + k * 0.9) + lean
-            path.move(to: CGPoint(x: x, y: top))
-            path.addCurve(to: CGPoint(x: x + sway, y: top + h), control1: CGPoint(x: x + 70, y: top + h * 0.3), control2: CGPoint(x: x - 50 + sway, y: top + h * 0.7))
-            path.addLine(to: CGPoint(x: x + sway + w, y: top + h))
-            path.addCurve(to: CGPoint(x: x + w, y: top), control1: CGPoint(x: x + w - 40 + sway, y: top + h * 0.7), control2: CGPoint(x: x + w + 60, y: top + h * 0.3))
-            path.closeSubpath()
-            // Soft sides instead of a blur.
-            gc.fill(path, with: .linearGradient(Gradient(colors: [cols[i].opacity(0), cols[i].opacity(0.55), cols[i].opacity(0)]),
-                                                startPoint: CGPoint(x: x, y: 0), endPoint: CGPoint(x: x + w + sway, y: 0)))
+        let w = s.width, h = s.height
+        let horizon = h * 0.68
+        // A faint glow low in the sky.
+        gc.fill(Path(CGRect(x: 0, y: h * 0.2, width: w, height: horizon - h * 0.2)),
+                with: .linearGradient(Gradient(colors: [p.a.opacity(0), p.a.opacity(0.12)]), startPoint: CGPoint(x: 0, y: h * 0.2), endPoint: CGPoint(x: 0, y: horizon)))
+        // Stars, twinkling in three groups.
+        var rng = SeededRNG(seed: 21)
+        var stars = [Path(), Path(), Path()]
+        for i in 0..<90 {
+            let x = Double.random(in: 0...1, using: &rng) * w
+            let y = Double.random(in: 0...1, using: &rng) * horizon * 0.85
+            let r = Double.random(in: 0.6...1.5, using: &rng)
+            stars[i % 3].addEllipse(in: CGRect(x: x, y: y, width: r, height: r))
         }
-        gc.fill(Path(CGRect(x: 0, y: s.height * 0.35, width: s.width, height: s.height * 0.65)),
-                with: .linearGradient(Gradient(colors: [p.bg.opacity(0), p.bg]), startPoint: CGPoint(x: 0, y: s.height * 0.35), endPoint: CGPoint(x: 0, y: s.height * 0.72)))
+        for i in 0..<3 { gc.fill(stars[i], with: .color(.white.opacity(0.35 + 0.3 * sin(t * 0.9 + Double(i) * 2.1)))) }
+
+        func curtains(_ g: inout GraphicsContext, reflection: Bool) {
+            let cols = [p.a, p.b, p.c]
+            for i in 0..<3 {
+                let k = Double(i)
+                let col = cols[i], top = cols[(i + 2) % 3]
+                let base = h * (0.24 + 0.09 * k + 0.05 * lay.s(i + 1))
+                let height = h * (0.2 + 0.1 * lay.r(i + 5)) * (1 + 0.04 * beat)
+                let amp = 26 + 30 * lay.r(i + 9)
+                let freq = 0.006 + 0.007 * lay.r(i + 12)
+                let lean = CGFloat(lay.s(i + 15) * 40)
+                var edge: [CGPoint] = []
+                var x: CGFloat = -40
+                let dir: Double = i % 2 == 0 ? 1 : -1
+                while x <= w + 40 {
+                    let xd = Double(x)
+                    let y = base + amp * sin(xd * freq + t * 0.16 * dir + k * 2.1) + 10 * sin(xd * 0.023 - t * 0.31 + k)
+                    edge.append(CGPoint(x: x, y: y))
+                    x += 12
+                }
+                guard let first = edge.first else { continue }
+                var ribbon = Path()
+                ribbon.move(to: first)
+                for pt in edge.dropFirst() { ribbon.addLine(to: pt) }
+                for pt in edge.reversed() {
+                    let rise = height * (0.7 + 0.3 * sin(Double(pt.x) * 0.017 + t * 0.22 + k))
+                    ribbon.addLine(to: CGPoint(x: pt.x + lean, y: pt.y - rise))
+                }
+                ribbon.closeSubpath()
+                let shade = Gradient(stops: [.init(color: top.opacity(0), location: 0),
+                                             .init(color: top.opacity(reflection ? 0.06 : 0.16), location: 0.4),
+                                             .init(color: col.opacity(reflection ? 0.14 : 0.36), location: 0.82),
+                                             .init(color: col.opacity(reflection ? 0.22 : 0.62), location: 1)])
+                let gStart = CGPoint(x: 0, y: base - height - amp), gEnd = CGPoint(x: 0, y: base + amp)
+                g.fill(ribbon, with: .linearGradient(shade, startPoint: gStart, endPoint: gEnd))
+                guard !reflection else { continue }
+                // Rays: thin streaks rising from the edge, flickering slowly.
+                var rays = Path()
+                for (j, pt) in edge.enumerated() where j % 2 == 0 {
+                    let flick = 0.5 + 0.5 * sin(Double(j) * 1.7 + t * 0.9 + k * 3)
+                    let rh = height * (0.35 + 0.75 * flick)
+                    let rw: CGFloat = 2 + CGFloat(flick) * 3
+                    var ray = Path()
+                    ray.move(to: CGPoint(x: pt.x - rw, y: pt.y))
+                    ray.addLine(to: CGPoint(x: pt.x + rw, y: pt.y))
+                    ray.addLine(to: CGPoint(x: pt.x + lean * CGFloat(rh / height) + rw * 0.4, y: pt.y - rh))
+                    ray.addLine(to: CGPoint(x: pt.x + lean * CGFloat(rh / height) - rw * 0.4, y: pt.y - rh))
+                    ray.closeSubpath()
+                    rays.addPath(ray)
+                }
+                g.fill(rays, with: .linearGradient(Gradient(colors: [top.opacity(0), col.opacity(0.32)]), startPoint: gStart, endPoint: gEnd))
+                // The bright, glowing lower edge.
+                var line = Path()
+                line.move(to: first)
+                for pt in edge.dropFirst() { line.addLine(to: pt) }
+                g.stroke(line, with: .color(col.opacity(0.1)), lineWidth: 16)
+                g.stroke(line, with: .color(col.opacity(0.22)), lineWidth: 6)
+                g.stroke(line, with: .color(col.opacity(0.55)), lineWidth: 1.6)
+            }
+        }
+        curtains(&gc, reflection: false)
+
+        // Mountains.
+        var back = Path(), front = Path()
+        var mrng = SeededRNG(seed: 3)
+        back.move(to: CGPoint(x: 0, y: horizon))
+        var mx: CGFloat = 0
+        while mx <= w {
+            back.addLine(to: CGPoint(x: mx, y: horizon - CGFloat.random(in: 18...64, using: &mrng)))
+            mx += CGFloat.random(in: 30...60, using: &mrng)
+        }
+        back.addLine(to: CGPoint(x: w, y: horizon)); back.closeSubpath()
+        front.move(to: CGPoint(x: 0, y: horizon))
+        mx = 0
+        while mx <= w {
+            front.addLine(to: CGPoint(x: mx, y: horizon - CGFloat.random(in: 4...30, using: &mrng)))
+            mx += CGFloat.random(in: 24...46, using: &mrng)
+        }
+        front.addLine(to: CGPoint(x: w, y: horizon)); front.closeSubpath()
+        gc.fill(back, with: .color(RGBA.mix(p.bg, p.a, 0.08)))
+        gc.fill(front, with: .color(p.bg))
+
+        // The lake, mirroring the sky.
+        let lake = CGRect(x: 0, y: horizon, width: w, height: h - horizon)
+        gc.fill(Path(lake), with: .color(RGBA.mix(p.bg, .black, 0.25)))
+        var mirror = gc
+        mirror.clip(to: Path(lake))
+        mirror.translateBy(x: 0, y: horizon * 2)
+        mirror.scaleBy(x: 1, y: -1)
+        curtains(&mirror, reflection: true)
+        var ripples = Path()
+        for i in 0..<9 {
+            let y = horizon + 8 + pow(Double(i), 1.5) * 9
+            let x0 = Double(w) * (0.1 + 0.6 * WLay.hash(i, 3)) + 12 * sin(t * 0.4 + Double(i))
+            ripples.move(to: CGPoint(x: x0, y: y))
+            ripples.addLine(to: CGPoint(x: x0 + 40 + 60 * WLay.hash(i, 5), y: y))
+        }
+        gc.stroke(ripples, with: .color(.white.opacity(0.08)), lineWidth: 1)
+        var shore = Path(); shore.move(to: CGPoint(x: 0, y: horizon)); shore.addLine(to: CGPoint(x: w, y: horizon))
+        gc.stroke(shore, with: .color(p.a.opacity(0.18)), lineWidth: 1)
     }
 
-    // Paper, rules and one accent shape that moves to a new spot on every slide.
-    static func editorial(_ p: WPalette, _ lay: WLay, _ gc: inout GraphicsContext, _ s: CGSize, _ t: Double) {
-        var rules = Path()
-        rules.move(to: CGPoint(x: 28, y: s.height * 0.115)); rules.addLine(to: CGPoint(x: s.width - 28, y: s.height * 0.115))
-        rules.move(to: CGPoint(x: 28, y: s.height * 0.95)); rules.addLine(to: CGPoint(x: s.width - 28, y: s.height * 0.95))
-        gc.stroke(rules, with: .color(p.ink.opacity(0.25)), lineWidth: 1)
-        // A big hairline circle and a small solid dot, placed per slide.
-        let c = CGPoint(x: s.width * (0.2 + 0.7 * lay.r(1)), y: s.height * (0.18 + 0.12 * lay.r(2)))
-        let r = s.width * (0.18 + 0.14 * lay.r(3)) + 3 * sin(t * 0.8)
-        gc.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)), with: .color(p.a.opacity(0.5)), lineWidth: 1)
-        let dot = 7 + 2 * sin(t * 1.2)
-        let dc = CGPoint(x: c.x + r * cos(t * 0.3 + lay.r(4) * 6), y: c.y + r * sin(t * 0.3 + lay.r(4) * 6))
-        gc.fill(Path(ellipseIn: CGRect(x: dc.x - dot, y: dc.y - dot, width: dot * 2, height: dot * 2)), with: .color(p.a))
-    }
+    // MARK: Shapes and Stripes
 
     // Bold flat shapes bobbing and turning, rearranged on each slide, kept in the top part of the screen.
     static func shapes(_ p: WPalette, _ lay: WLay, _ gc: inout GraphicsContext, _ s: CGSize, _ t: Double, _ beat: Double) {
@@ -610,59 +742,10 @@ enum WPainter {
         scrim(p, &gc, s, from: 280 * u, to: 320 * u)
     }
 
-    // Layered waves rolling along the bottom, faster on faster songs; each slide changes their height and swell.
-    static func waves(_ p: WPalette, _ lay: WLay, _ gc: inout GraphicsContext, _ s: CGSize, _ t: Double, _ tempo: Double, _ beat: Double) {
-        let cols = [p.a, p.b, p.c]
-        let lift = lay.r(1) * 0.08
-        let freq = 1.0 + lay.r(2) * 1.4
-        for i in 0..<3 {
-            let k = Double(i)
-            let base = s.height * (0.7 - lift + k * 0.08)
-            let amp = (12 + k * 8 + 14 * lay.r(i + 3)) * (1 + 0.25 * beat)
-            let speed = (0.5 + k * 0.25) * tempo * (i % 2 == 0 ? 1 : -1)
-            var path = Path()
-            path.move(to: CGPoint(x: 0, y: s.height))
-            var x = 0.0
-            while x <= s.width + 10 {
-                let along: Double = Double(x) / Double(s.width)
-                let phase: Double = along * 2 * Double.pi * freq + t * speed + k
-                let y: Double = Double(base) + amp * sin(phase)
-                path.addLine(to: CGPoint(x: x, y: y))
-                x += 10
-            }
-            path.addLine(to: CGPoint(x: s.width, y: s.height))
-            path.closeSubpath()
-            gc.fill(path, with: .color(cols[i].opacity(0.45 + k * 0.12)))
-        }
-    }
-
-    // A grid of dots rippling out on each beat, from a different point on each slide.
-    static func dots(_ p: WPalette, _ lay: WLay, _ gc: inout GraphicsContext, _ s: CGSize, _ t: Double, _ beat: Double) {
-        let gap: CGFloat = 32
-        let cols = Int(s.width / gap) + 1, rows = Int(s.height * 0.62 / gap) + 1
-        let center = CGPoint(x: s.width * (0.1 + 0.8 * lay.r(1)), y: s.height * (0.12 + 0.4 * lay.r(2)))
-        let spin = lay.r(3) * 0.6
-        // Group dots by brightness so it's a handful of fills, not hundreds.
-        var buckets = [Path](repeating: Path(), count: 5)
-        for r in 0..<rows {
-            for c in 0..<cols {
-                let x = CGFloat(c) * gap + gap / 2, y = CGFloat(r) * gap + 80
-                let d = hypot(x - center.x, y - center.y) / gap
-                let wave = 0.5 + 0.5 * sin(t * 2.6 - d * (0.6 + spin))
-                let fade = max(0, 1 - y / (s.height * 0.68))
-                let level = wave * fade
-                let size = 3 + 6 * wave * (0.6 + 0.6 * beat)
-                let b = min(4, Int(level * 5))
-                buckets[b].addEllipse(in: CGRect(x: x - size / 2, y: y - size / 2, width: size, height: size))
-            }
-        }
-        for (i, path) in buckets.enumerated() { gc.fill(path, with: .color(p.a.opacity(0.18 + Double(i) * 0.2))) }
-    }
-
     // Diagonal color bands sliding behind a clean cut; each slide changes the angle and band width.
     static func stripes(_ p: WPalette, _ lay: WLay, _ gc: inout GraphicsContext, _ s: CGSize, _ t: Double, _ tempo: Double) {
-        let bands = p.extra.isEmpty ? [p.a, p.b, p.c] : p.extra
-        let cutL = s.height * (0.18 + 0.12 * lay.r(1)), cutR = s.height * (0.18 + 0.12 * lay.r(2))
+        let bands = [p.a, p.b, p.c, p.d]
+        let cutL = s.height * (0.26 + 0.08 * lay.r(1)), cutR = s.height * (0.2 + 0.08 * lay.r(2))
         var g = gc
         g.clip(to: Path { path in
             path.move(to: .zero)
@@ -672,9 +755,9 @@ enum WPainter {
             path.closeSubpath()
         })
         g.translateBy(x: s.width / 2, y: s.height * 0.15)
-        g.rotate(by: .degrees(-50 + 100 * lay.r(3)))
-        let w: CGFloat = 30 + 30 * lay.r(4)
-        let shift = CGFloat((t * 40 * tempo).truncatingRemainder(dividingBy: Double(w) * Double(bands.count)))
+        g.rotate(by: .degrees(-40 + 80 * lay.r(3)))
+        let w: CGFloat = 34 + 26 * lay.r(4)
+        let shift = CGFloat((t * 34 * tempo).truncatingRemainder(dividingBy: Double(w) * Double(bands.count)))
         let total = Int((s.width * 2) / w) + bands.count * 2
         var paths = [Path](repeating: Path(), count: bands.count)
         for i in -total..<total {
@@ -684,61 +767,40 @@ enum WPainter {
         for (i, path) in paths.enumerated() { g.fill(path, with: .color(bands[i])) }
     }
 
-    // A giant spinning record; each slide moves it (top right, top left, peeking in) and changes its size.
-    static func vinyl(_ p: WPalette, _ lay: WLay, _ gc: inout GraphicsContext, _ s: CGSize, _ t: Double, _ tempo: Double) {
-        let r = s.width * (0.5 + 0.2 * lay.r(1))
-        let c = CGPoint(x: s.width * (0.1 + 0.8 * lay.r(2)), y: s.height * (0.08 + 0.08 * lay.r(3)))
-        gc.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)), with: .color(Color(white: 0.07)))
-        var grooves = Path()
-        var gr = r - 10
-        while gr > r * 0.38 {
-            grooves.addEllipse(in: CGRect(x: c.x - gr, y: c.y - gr, width: gr * 2, height: gr * 2))
-            gr -= 3.2
+    // MARK: Vinyl
+
+    /// A dark room with a warm light over the turntable and dust in the air. The record itself is drawn by the slide.
+    static func vinyl(_ p: WPalette, _ lay: WLay, _ gc: inout GraphicsContext, _ s: CGSize, _ t: Double) {
+        soft(&gc, CGPoint(x: s.width * (0.5 + 0.1 * lay.s(1)), y: s.height * 0.2), s.width * 1.0, p.a, 0.16)
+        soft(&gc, CGPoint(x: s.width * 0.5, y: s.height * 1.1), s.width * 0.9, p.a, 0.07)
+        var rng = SeededRNG(seed: 8)
+        var dust = Path()
+        for _ in 0..<34 {
+            let x0 = Double.random(in: 0...1, using: &rng) * s.width
+            let y0 = Double.random(in: 0...1, using: &rng) * s.height
+            let sp = Double.random(in: 3...9, using: &rng)
+            let y = (y0 - t * sp).truncatingRemainder(dividingBy: Double(s.height))
+            let yy = y < 0 ? y + s.height : y
+            let x = x0 + 6 * sin(t * 0.3 + y0)
+            dust.addEllipse(in: CGRect(x: x, y: yy, width: 1.6, height: 1.6))
         }
-        gc.stroke(grooves, with: .color(.white.opacity(0.045)), lineWidth: 1)
-        let angle = t * 1.4 * max(0.6, tempo)
-        var sheen = gc
-        sheen.translateBy(x: c.x, y: c.y)
-        sheen.rotate(by: .radians(angle))
-        var wedges = Path()
-        for k in 0..<2 {
-            wedges.move(to: .zero)
-            wedges.addArc(center: .zero, radius: r, startAngle: .radians(Double(k) * .pi), endAngle: .radians(Double(k) * .pi + 0.5), clockwise: false)
-            wedges.closeSubpath()
-        }
-        sheen.fill(wedges, with: .color(.white.opacity(0.06)))
-        let lr = r * 0.36
-        gc.fill(Path(ellipseIn: CGRect(x: c.x - lr, y: c.y - lr, width: lr * 2, height: lr * 2)), with: .color(p.a))
-        var ring = gc
-        ring.translateBy(x: c.x, y: c.y)
-        ring.rotate(by: .radians(angle))
-        let label = Array("TUNES WRAPPED · SIDE A · TUNES WRAPPED · SIDE B · ")
-        var glyphs: [Character: GraphicsContext.ResolvedText] = [:]
-        for ch in Set(label) {
-            glyphs[ch] = ring.resolve(Text(String(ch)).font(WrappedFonts.font(.spaceMonoBold, size: 11 * r / (s.width * 0.6))).foregroundStyle(Color.black.opacity(0.75)))
-        }
-        for (i, ch) in label.enumerated() {
-            guard let glyph = glyphs[ch] else { continue }
-            var g = ring
-            g.rotate(by: .radians(Double(i) / Double(label.count) * 2 * .pi))
-            g.draw(glyph, at: CGPoint(x: 0, y: -lr * 0.72))
-        }
-        gc.fill(Path(ellipseIn: CGRect(x: c.x - 6, y: c.y - 6, width: 12, height: 12)), with: .color(Color(white: 0.04)))
-        scrim(p, &gc, s, from: s.height * 0.3, to: s.height * 0.38)
+        gc.fill(dust, with: .color(.white.opacity(0.22)))
     }
 
-    // Two halftone circles overprinted, and paper grain; each slide moves and resizes the circles.
+    // MARK: Riso
+
+    // Two halftone shapes overprinted, and paper grain. The dot grid is fixed to the page, so the shapes glide smoothly.
     static func riso(_ p: WPalette, _ lay: WLay, _ gc: inout GraphicsContext, _ s: CGSize, _ t: Double) {
-        func halftone(_ center: CGPoint, _ radius: CGFloat, _ color: Color, dot: CGFloat) {
+        func halftone(_ clip: Path, _ bounds: CGRect, _ color: Color, dot: CGFloat, offset: CGFloat) {
             var g = gc
             g.blendMode = .multiply
-            g.clip(to: Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)))
-            let step: CGFloat = 8
+            g.clip(to: clip)
+            let step: CGFloat = 9
             var dots = Path()
-            var y = (center.y - radius).rounded(.down)
-            while y < center.y + radius {
-                var x = (center.x - radius).rounded(.down)
-                while x < center.x + radius {
+            var y = (bounds.minY / step).rounded(.down) * step + offset
+            while y < bounds.maxY + step {
+                var x = (bounds.minX / step).rounded(.down) * step + offset
+                while x < bounds.maxX + step {
                     dots.addEllipse(in: CGRect(x: x - dot / 2, y: y - dot / 2, width: dot, height: dot))
                     x += step
                 }
@@ -746,10 +808,16 @@ enum WPainter {
             }
             g.fill(dots, with: .color(color))
         }
-        halftone(CGPoint(x: s.width * (0.15 + 0.4 * lay.r(1)) + 12 * sin(t * 0.6), y: s.height * (0.15 + 0.3 * lay.r(2)) + 8 * cos(t * 0.5)),
-                 s.width * (0.3 + 0.2 * lay.r(3)), p.a, dot: 4 + 1.5 * lay.r(7))
-        halftone(CGPoint(x: s.width * (0.5 + 0.4 * lay.r(4)) + 10 * cos(t * 0.5), y: s.height * (0.3 + 0.35 * lay.r(5)) + 10 * sin(t * 0.7)),
-                 s.width * (0.26 + 0.2 * lay.r(6)), p.b, dot: 4 + 1.5 * lay.r(8))
+        let slow = t * 0.35
+        let c1 = CGPoint(x: s.width * (0.2 + 0.4 * lay.r(1)) + 14 * sin(slow), y: s.height * (0.16 + 0.24 * lay.r(2)) + 10 * cos(slow * 0.8))
+        let r1 = s.width * (0.28 + 0.14 * lay.r(3))
+        let b1 = CGRect(x: c1.x - r1, y: c1.y - r1, width: r1 * 2, height: r1 * 2)
+        halftone(Path(ellipseIn: b1), b1, p.a, dot: 5.2, offset: 0)
+        let c2 = CGPoint(x: s.width * (0.45 + 0.4 * lay.r(4)) + 12 * cos(slow * 0.9), y: s.height * (0.32 + 0.3 * lay.r(5)) + 12 * sin(slow * 1.1))
+        let side = s.width * (0.36 + 0.14 * lay.r(6))
+        var sq = Path(roundedRect: CGRect(x: -side / 2, y: -side / 2, width: side, height: side), cornerRadius: side * 0.18)
+        sq = sq.applying(CGAffineTransform(rotationAngle: lay.r(7) * 1.2 + slow * 0.08)).applying(CGAffineTransform(translationX: c2.x, y: c2.y))
+        halftone(sq, sq.boundingRect, p.b, dot: 4.6, offset: 4.5)
         var rng = SeededRNG(seed: 9)
         var grain = Path()
         for _ in 0..<700 {
@@ -760,61 +828,259 @@ enum WPainter {
         gc.fill(grain, with: .color(Color.black.opacity(0.08)))
     }
 
-    // Synthwave: sky, striped sun and a neon grid road rushing toward you at the song's tempo.
-    // Each slide swings the road and moves the sun, like the camera turning.
-    static func drive(_ p: WPalette, _ lay: WLay, _ gc: inout GraphicsContext, _ s: CGSize, _ t: Double, _ tempo: Double, _ beat: Double) {
-        let horizon = s.height * (0.7 + 0.06 * lay.r(1))
-        let vanish = s.width * (0.5 + 0.3 * lay.s(2))
-        gc.fill(Path(CGRect(x: 0, y: 0, width: s.width, height: horizon)),
-                with: .linearGradient(Gradient(colors: [p.b, p.c]), startPoint: .zero, endPoint: CGPoint(x: 0, y: horizon)))
-        // A few stars.
+    // MARK: Night Drive
+
+    /// Vaporwave. Scene 0: a neon highway at sunset with a car driving away from you. Scene 1: a beach with the sun
+    /// setting into the sea. Scene 2: a grid plain with wireframe mountains. The sun always sits on the horizon.
+    static func drive(_ p: WPalette, _ lay: WLay, _ scene: Int, _ gc: inout GraphicsContext, _ s: CGSize, _ t: Double, _ tempo: Double, _ beat: Double) {
+        let w = s.width, h = s.height
+        let horizon = h * 0.72
+        let ground = h - horizon
+        gc.fill(Path(CGRect(x: 0, y: 0, width: w, height: horizon)),
+                with: .linearGradient(Gradient(colors: [p.b, p.b, p.c]), startPoint: .zero, endPoint: CGPoint(x: 0, y: horizon)))
         var stars = Path()
         var rng = SeededRNG(seed: 77)
-        for _ in 0..<40 {
-            let x = Double.random(in: 0...1, using: &rng) * s.width, y = Double.random(in: 0...0.55, using: &rng) * horizon
-            stars.addEllipse(in: CGRect(x: x, y: y, width: 1.6, height: 1.6))
+        for _ in 0..<46 {
+            let x = Double.random(in: 0...1, using: &rng) * w, y = Double.random(in: 0...0.5, using: &rng) * horizon
+            let r = Double.random(in: 1...2, using: &rng)
+            stars.addEllipse(in: CGRect(x: x, y: y, width: r, height: r))
         }
-        gc.fill(stars, with: .color(.white.opacity(0.6)))
-        let sr = s.width * (0.18 + 0.08 * lay.r(3)) * (1 + 0.02 * beat)
-        let sc = CGPoint(x: s.width * (0.25 + 0.5 * lay.r(4)), y: horizon - sr * 0.15)
+        gc.fill(stars, with: .color(.white.opacity(0.65)))
+
+        // The sun, sitting on the horizon, with the classic cut stripes across its lower half.
+        let sunX: CGFloat = scene == 1 ? w * (lay.r(4) < 0.5 ? 0.3 : 0.7) : w * 0.5
+        let sr = w * (scene == 1 ? 0.2 : 0.22) * (1 + 0.015 * beat)
+        soft(&gc, CGPoint(x: sunX, y: horizon), sr * 2.4, p.x(0, p.a), 0.35)
         var sun = gc
-        var gaps = Path(CGRect(x: 0, y: 0, width: s.width, height: horizon))
+        var cut = Path(CGRect(x: 0, y: 0, width: w, height: horizon))
         for i in 0..<6 {
-            let gy = sc.y - sr * 0.05 + Double(i) * sr * 0.16
-            gaps.addRect(CGRect(x: 0, y: gy, width: s.width, height: 3 + Double(i) * 2))
+            let gy = horizon - sr * 0.62 + CGFloat(i) * sr * 0.11
+            cut.addRect(CGRect(x: 0, y: gy, width: w, height: 1.5 + CGFloat(i) * 1.6))
         }
-        sun.clip(to: gaps, style: FillStyle(eoFill: true))
-        sun.fill(Path(ellipseIn: CGRect(x: sc.x - sr, y: sc.y - sr, width: sr * 2, height: sr * 2)),
-                 with: .linearGradient(Gradient(colors: [Color(hex: "#FDE047"), p.a]), startPoint: CGPoint(x: 0, y: sc.y - sr), endPoint: CGPoint(x: 0, y: sc.y + sr)))
-        gc.fill(Path(CGRect(x: 0, y: horizon, width: s.width, height: s.height - horizon)), with: .color(p.bg))
-        let phase = (t * 0.9 * max(0.6, tempo)).truncatingRemainder(dividingBy: 1)
+        sun.clip(to: cut, style: FillStyle(eoFill: true))
+        sun.fill(Path(ellipseIn: CGRect(x: sunX - sr, y: horizon - sr, width: sr * 2, height: sr * 2)),
+                 with: .linearGradient(Gradient(colors: [p.d, p.x(0, p.a)]), startPoint: CGPoint(x: 0, y: horizon - sr), endPoint: CGPoint(x: 0, y: horizon)))
+
+        let phase = (t * 0.55 * max(0.6, tempo)).truncatingRemainder(dividingBy: 1)
+        func yAt(_ z: Double) -> CGFloat { horizon + ground / CGFloat(z) }
+
+        if scene == 1 {
+            // The sea, with the sun's reflection shimmering on it.
+            gc.fill(Path(CGRect(x: 0, y: horizon, width: w, height: ground)),
+                    with: .linearGradient(Gradient(colors: [RGBA.mix(p.c, p.bg, 0.55), p.bg]), startPoint: CGPoint(x: 0, y: horizon), endPoint: CGPoint(x: 0, y: h)))
+            var glints = Path()
+            for k in 0..<11 {
+                let kk = Double(k)
+                let y = horizon + 5 + CGFloat(kk * kk) * 1.9
+                let ww = sr * 1.7 * (1 - CGFloat(kk) * 0.07) * CGFloat(0.75 + 0.25 * sin(t * 1.6 + kk * 1.3))
+                glints.addRect(CGRect(x: sunX - ww / 2, y: y, width: ww, height: 2 + CGFloat(kk) * 0.5))
+            }
+            gc.fill(glints, with: .color(p.d.opacity(0.55)))
+            var waves = Path()
+            for k in 0..<7 {
+                let y = yAt(1 + Double(k) * 1.4 + (1 - phase) * 1.4)
+                waves.move(to: CGPoint(x: 0, y: y)); waves.addLine(to: CGPoint(x: w, y: y))
+            }
+            gc.stroke(waves, with: .color(p.a.opacity(0.16)), lineWidth: 1)
+            let sway = 0.05 * sin(t * 0.7)
+            palm(&gc, base: CGPoint(x: w * 0.04, y: h + 6), height: h * 0.34, lean: 0.35 + sway, color: Color.black.opacity(0.82))
+            palm(&gc, base: CGPoint(x: w * 0.97, y: h + 6), height: h * 0.29, lean: -0.32 - sway, color: Color.black.opacity(0.82))
+            return
+        }
+
+        // Wireframe mountains along the horizon.
+        mountains(&gc, p, w: w, horizon: horizon, tall: scene == 2 ? 1.6 : 1, seed: 4)
+        gc.fill(Path(CGRect(x: 0, y: horizon, width: w, height: ground)), with: .color(p.bg))
+        // The grid, moving toward you.
+        let vx = w * 0.5
         var across = Path(), along = Path()
-        for i in 0..<12 {
-            let z = (Double(i) + 1 - phase) / 12
-            let y = horizon + (s.height - horizon) * pow(z, 2.2)
-            across.move(to: CGPoint(x: 0, y: y)); across.addLine(to: CGPoint(x: s.width, y: y))
+        for i in 1...26 {
+            let z = Double(i) - phase
+            guard z >= 0.95 else { continue }
+            let y = yAt(z)
+            across.move(to: CGPoint(x: 0, y: y)); across.addLine(to: CGPoint(x: w, y: y))
         }
-        for i in -10...10 {
-            along.move(to: CGPoint(x: vanish + Double(i) * 8, y: horizon))
-            along.addLine(to: CGPoint(x: vanish + Double(i) * s.width * 0.22, y: s.height))
+        for i in -14...14 {
+            along.move(to: CGPoint(x: vx, y: horizon))
+            along.addLine(to: CGPoint(x: vx + CGFloat(i) * w * 0.17, y: h))
         }
-        gc.stroke(across, with: .color(p.a.opacity(0.7)), lineWidth: 1.6)
-        gc.stroke(along, with: .color(p.a.opacity(0.55)), lineWidth: 1.2)
-        var h = Path(); h.move(to: CGPoint(x: 0, y: horizon)); h.addLine(to: CGPoint(x: s.width, y: horizon))
-        gc.stroke(h, with: .color(p.a), lineWidth: 2)
+        var grid = gc
+        grid.clip(to: Path(CGRect(x: 0, y: horizon, width: w, height: ground)))
+        grid.stroke(across, with: .color(p.a.opacity(0.55)), lineWidth: 1.2)
+        grid.stroke(along, with: .color(p.a.opacity(0.4)), lineWidth: 1)
+        // A fade at the horizon so the grid melts into the distance.
+        gc.fill(Path(CGRect(x: 0, y: horizon, width: w, height: ground * 0.25)),
+                with: .linearGradient(Gradient(colors: [p.bg, p.bg.opacity(0)]), startPoint: CGPoint(x: 0, y: horizon), endPoint: CGPoint(x: 0, y: horizon + ground * 0.25)))
+        var line = Path(); line.move(to: CGPoint(x: 0, y: horizon)); line.addLine(to: CGPoint(x: w, y: horizon))
+        gc.stroke(line, with: .color(p.a), lineWidth: 1.5)
+
+        guard scene == 0 else { return }
+        // The road: it narrows to the vanishing point, with dashes rushing toward you.
+        let half = w * 0.36
+        var road = Path()
+        road.move(to: CGPoint(x: vx, y: horizon))
+        road.addLine(to: CGPoint(x: vx + half, y: h))
+        road.addLine(to: CGPoint(x: vx - half, y: h))
+        road.closeSubpath()
+        gc.fill(road, with: .linearGradient(Gradient(colors: [p.bg, RGBA.mix(p.bg, .black, 0.45)]), startPoint: CGPoint(x: 0, y: horizon), endPoint: CGPoint(x: 0, y: h)))
+        var edges = Path()
+        edges.move(to: CGPoint(x: vx, y: horizon)); edges.addLine(to: CGPoint(x: vx + half, y: h))
+        edges.move(to: CGPoint(x: vx, y: horizon)); edges.addLine(to: CGPoint(x: vx - half, y: h))
+        gc.stroke(edges, with: .color(p.a.opacity(0.25)), lineWidth: 7)
+        gc.stroke(edges, with: .color(p.a), lineWidth: 2)
+        var dashes = Path()
+        var z = 1.0 - phase * 2
+        while z < 40 {
+            if z + 0.9 > 0.95 {
+                let near = max(z, 0.95), far = z + 0.9
+                let y1 = yAt(far), y2 = yAt(near)
+                let w1 = 1.5 * (y1 - horizon) / ground * 6, w2 = 1.5 * (y2 - horizon) / ground * 6
+                var d = Path()
+                d.move(to: CGPoint(x: vx - w1, y: y1)); d.addLine(to: CGPoint(x: vx + w1, y: y1))
+                d.addLine(to: CGPoint(x: vx + w2, y: y2)); d.addLine(to: CGPoint(x: vx - w2, y: y2)); d.closeSubpath()
+                dashes.addPath(d)
+            }
+            z += 2
+        }
+        gc.fill(dashes, with: .color(p.x(1, p.a).opacity(0.9)))
+        // Palms going past on both sides.
+        for j in 0..<6 {
+            let zp = (Double(j) * 3 + 6 - phase * 3).truncatingRemainder(dividingBy: 18) + 1.05
+            let y = yAt(zp)
+            let side: CGFloat = j % 2 == 0 ? -1 : 1
+            let edgeX = vx + side * half * (y - horizon) / ground
+            let scale = 1 / zp
+            palm(&gc, base: CGPoint(x: edgeX + side * 70 * CGFloat(scale), y: y), height: 300 * CGFloat(scale), lean: Double(side) * 0.18,
+                 color: Color.black.opacity(0.85))
+        }
+        // The car, in the right lane, driving away from you.
+        let carY = h - 44 - 1.5 * beat
+        let laneX = vx + half * (carY - horizon) / ground * 0.5
+        car(&gc, p, center: laneX, bottom: carY, t: t)
     }
 
-    // Soft morphing blobs behind the frosted glass, gathering in new spots on every slide.
+    private static func mountains(_ gc: inout GraphicsContext, _ p: WPalette, w: CGFloat, horizon: CGFloat, tall: CGFloat, seed: UInt64) {
+        var rng = SeededRNG(seed: seed)
+        var hills = Path(), wire = Path()
+        for side in [0, 1] {
+            var x: CGFloat = side == 0 ? -20 : w * 0.64
+            let end: CGFloat = side == 0 ? w * 0.36 : w + 20
+            hills.move(to: CGPoint(x: x, y: horizon))
+            while x < end {
+                let peakX = x + CGFloat.random(in: 26...50, using: &rng)
+                let peakY = horizon - CGFloat.random(in: 26...62, using: &rng) * tall
+                let nx = min(end, peakX + CGFloat.random(in: 26...50, using: &rng))
+                hills.addLine(to: CGPoint(x: peakX, y: peakY))
+                hills.addLine(to: CGPoint(x: nx, y: horizon - CGFloat.random(in: 0...10, using: &rng)))
+                wire.move(to: CGPoint(x: peakX, y: peakY)); wire.addLine(to: CGPoint(x: (x + peakX) / 2 + 6, y: horizon))
+                wire.move(to: CGPoint(x: peakX, y: peakY)); wire.addLine(to: CGPoint(x: (peakX + nx) / 2 - 4, y: horizon))
+                x = nx
+            }
+            hills.addLine(to: CGPoint(x: end, y: horizon))
+            hills.closeSubpath()
+        }
+        gc.fill(hills, with: .color(RGBA.mix(p.b, p.bg, 0.4)))
+        gc.stroke(hills, with: .color(p.a.opacity(0.7)), lineWidth: 1.2)
+        gc.stroke(wire, with: .color(p.a.opacity(0.3)), lineWidth: 0.8)
+    }
+
+    /// A palm tree silhouette. `lean` tips the trunk sideways (-1...1).
+    static func palm(_ gc: inout GraphicsContext, base: CGPoint, height: CGFloat, lean: Double, color: Color) {
+        guard height > 6 else { return }
+        let top = CGPoint(x: base.x + CGFloat(lean) * height * 0.45, y: base.y - height)
+        var trunk = Path()
+        trunk.move(to: base)
+        trunk.addQuadCurve(to: top, control: CGPoint(x: base.x + CGFloat(lean) * height * 0.05, y: base.y - height * 0.55))
+        gc.stroke(trunk, with: .color(color), style: StrokeStyle(lineWidth: max(1.5, height * 0.04), lineCap: .round))
+        var fronds = Path()
+        let len = height * 0.42
+        for (i, a) in [-170.0, -140.0, -110.0, -70.0, -40.0, -10.0].enumerated() {
+            let ang = (a + lean * 12) * .pi / 180
+            let droop = i == 0 || i == 5 ? 0.45 : 0.25
+            let tip = CGPoint(x: top.x + len * CGFloat(cos(ang)), y: top.y + len * CGFloat(sin(ang)) + len * CGFloat(droop))
+            let mid = CGPoint(x: (top.x + tip.x) / 2, y: (top.y + tip.y) / 2 - len * 0.22)
+            let thick = len * 0.12
+            fronds.move(to: top)
+            fronds.addQuadCurve(to: tip, control: CGPoint(x: mid.x, y: mid.y - thick))
+            fronds.addQuadCurve(to: top, control: CGPoint(x: mid.x, y: mid.y + thick))
+        }
+        gc.fill(fronds, with: .color(color))
+        gc.fill(Path(ellipseIn: CGRect(x: top.x - height * 0.03, y: top.y - height * 0.02, width: height * 0.06, height: height * 0.05)), with: .color(color))
+    }
+
+    /// A car seen from behind, glowing tail lights and all.
+    private static func car(_ gc: inout GraphicsContext, _ p: WPalette, center x: CGFloat, bottom y: CGFloat, t: Double) {
+        let body = Color(hex: "#0D0016")
+        let light = p.x(0, p.a)
+        soft(&gc, CGPoint(x: x, y: y - 14), 70, light, 0.35)
+        gc.fill(Path(ellipseIn: CGRect(x: x - 46, y: y - 5, width: 92, height: 12)), with: .color(.black.opacity(0.5)))
+        gc.fill(Path(roundedRect: CGRect(x: x - 38, y: y - 8, width: 15, height: 9), cornerRadius: 2), with: .color(.black))
+        gc.fill(Path(roundedRect: CGRect(x: x + 23, y: y - 8, width: 15, height: 9), cornerRadius: 2), with: .color(.black))
+        var cabin = Path()
+        cabin.move(to: CGPoint(x: x - 30, y: y - 27))
+        cabin.addLine(to: CGPoint(x: x - 21, y: y - 45))
+        cabin.addLine(to: CGPoint(x: x + 21, y: y - 45))
+        cabin.addLine(to: CGPoint(x: x + 30, y: y - 27))
+        cabin.closeSubpath()
+        gc.fill(cabin, with: .color(body))
+        var glass = Path()
+        glass.move(to: CGPoint(x: x - 24, y: y - 29))
+        glass.addLine(to: CGPoint(x: x - 18, y: y - 41))
+        glass.addLine(to: CGPoint(x: x + 18, y: y - 41))
+        glass.addLine(to: CGPoint(x: x + 24, y: y - 29))
+        glass.closeSubpath()
+        gc.fill(glass, with: .linearGradient(Gradient(colors: [p.c.opacity(0.55), p.b.opacity(0.3)]), startPoint: CGPoint(x: 0, y: y - 41), endPoint: CGPoint(x: 0, y: y - 29)))
+        let shell = Path(roundedRect: CGRect(x: x - 42, y: y - 29, width: 84, height: 24), cornerRadius: 6)
+        gc.fill(shell, with: .color(body))
+        gc.stroke(shell, with: .color(p.a.opacity(0.45)), lineWidth: 1)
+        let lights = [CGRect(x: x - 38, y: y - 23, width: 24, height: 5), CGRect(x: x + 14, y: y - 23, width: 24, height: 5)]
+        for r in lights {
+            soft(&gc, CGPoint(x: r.midX, y: r.midY), 22, light, 0.55)
+            gc.fill(Path(roundedRect: r, cornerRadius: 1.5), with: .color(light))
+        }
+        gc.fill(Path(roundedRect: CGRect(x: x - 9, y: y - 15, width: 18, height: 7), cornerRadius: 1), with: .color(Color(white: 0.85)))
+    }
+
+    // MARK: Lava
+
+    /// Blobs of hot wax rising and sinking. They really merge and split (a blur and a hard edge, the metaball trick),
+    /// lit from below. Each slide sends them on new paths.
     static func lava(_ p: WPalette, _ lay: WLay, _ gc: inout GraphicsContext, _ s: CGSize, _ t: Double) {
-        let cols = [p.a, p.b, p.c, p.d]
-        for i in 0..<4 {
+        let w = s.width, h = s.height
+        soft(&gc, CGPoint(x: w * 0.5, y: h * 1.05), w * 1.1, p.a, 0.5)
+        soft(&gc, CGPoint(x: w * 0.5, y: -h * 0.05), w * 0.7, p.b, 0.18)
+        var blobs: [CGRect] = []
+        for i in 0..<7 {
             let k = Double(i)
-            let c = CGPoint(x: s.width * (0.05 + 0.9 * lay.r(i + 1)) + 50 * sin(t * 0.3 + k),
-                            y: s.height * (0.05 + 0.9 * lay.r(i + 10)) + 40 * cos(t * 0.25 + k * 1.7))
-            let r = s.width * (0.5 + 0.25 * lay.r(i + 20)) * (1 + 0.12 * sin(t * 0.5 + k * 2))
-            soft(&gc, c, r, cols[i], 0.95)
+            let period = 30 + 18 * lay.r(i + 30)
+            let ph = (t / period + lay.r(i + 1)).truncatingRemainder(dividingBy: 1)
+            let rise = 0.5 - 0.5 * cos(ph * 2 * .pi)
+            let y = h * (1.02 - 1.04 * rise)
+            let x = w * (0.14 + 0.72 * lay.r(i + 10)) + 22 * sin(t * 0.19 + k * 1.7)
+            let r = w * (0.1 + 0.08 * lay.r(i + 20)) * (1 + 0.07 * sin(t * 0.45 + k))
+            blobs.append(CGRect(x: x - r, y: y - r * 1.12, width: r * 2, height: r * 2.24))
+        }
+        blobs.append(CGRect(x: w * 0.5 - w * 0.62, y: h - w * 0.16, width: w * 1.24, height: w * 0.6))
+        blobs.append(CGRect(x: w * 0.5 - w * 0.5, y: -w * 0.42, width: w, height: w * 0.56))
+        gc.drawLayer { outer in
+            outer.drawLayer { goo in
+                goo.addFilter(.alphaThreshold(min: 0.5, color: .white))
+                goo.addFilter(.blur(radius: 18))
+                goo.drawLayer { shapes in
+                    for b in blobs { shapes.fill(Path(ellipseIn: b), with: .color(.white)) }
+                }
+            }
+            outer.blendMode = .sourceIn
+            outer.fill(Path(CGRect(origin: .zero, size: s)),
+                       with: .linearGradient(Gradient(colors: [p.b, p.a, p.c]), startPoint: CGPoint(x: w * 0.2, y: 0), endPoint: CGPoint(x: w * 0.8, y: h)))
+        }
+        // A soft shine on the top of each blob.
+        for b in blobs.prefix(7) {
+            soft(&gc, CGPoint(x: b.midX - b.width * 0.15, y: b.minY + b.height * 0.3), b.width * 0.3, .white, 0.12)
         }
     }
+
+    // MARK: Poster
 
     // A strict grid, a big accent block placed per slide, and a ticker along the bottom.
     static func poster(_ p: WPalette, _ lay: WLay, _ gc: inout GraphicsContext, _ s: CGSize, _ t: Double) {
@@ -825,7 +1091,6 @@ enum WPainter {
             grid.move(to: CGPoint(x: x, y: 0)); grid.addLine(to: CGPoint(x: x, y: s.height))
         }
         gc.stroke(grid, with: .color(p.ink.opacity(0.08)), lineWidth: 1)
-        // Accent block snapped to the grid.
         let colW = s.width / CGFloat(cols)
         let bx = colW * CGFloat(Int(lay.r(2) * Double(cols - 1)))
         let by = s.height * (0.06 + 0.1 * lay.r(3))
@@ -842,18 +1107,24 @@ enum WPainter {
         gc.draw(resolved, at: CGPoint(x: -off + w, y: barY + 22), anchor: .leading)
     }
 
-    // Pixel equalizer, a pixel starfield that shifts per slide, scanlines and a vignette.
-    static func arcade(_ p: WPalette, _ lay: WLay, _ gc: inout GraphicsContext, _ s: CGSize, _ t: Double, _ beat: Double) {
-        var stars = Path()
-        var rng = SeededRNG(seed: UInt64(3 + Int(lay.r(1) * 5)))
-        for _ in 0..<36 {
-            let x = (Double.random(in: 0...1, using: &rng) * s.width / 6).rounded() * 6
-            let y = (Double.random(in: 0...0.55, using: &rng) * s.height / 6).rounded() * 6
-            if Int(t * 2 + x) % 7 != 0 { stars.addRect(CGRect(x: x, y: y, width: 4, height: 4)) }
+    // MARK: Arcade
+
+    // A pixel starfield drifting down, and (scene 0) a pixel equalizer along the bottom.
+    static func arcade(_ p: WPalette, _ lay: WLay, _ scene: Int, _ gc: inout GraphicsContext, _ s: CGSize, _ t: Double, _ beat: Double) {
+        var near = Path(), far = Path()
+        var rng = SeededRNG(seed: 3)
+        for i in 0..<48 {
+            let x = (Double.random(in: 0...1, using: &rng) * s.width / 4).rounded() * 4
+            let y0 = Double.random(in: 0...1, using: &rng) * s.height
+            let speed = i % 3 == 0 ? 26.0 : 9.0
+            let y = ((y0 + t * speed).truncatingRemainder(dividingBy: Double(s.height)) / 4).rounded() * 4
+            if i % 3 == 0 { near.addRect(CGRect(x: x, y: y, width: 4, height: 4)) } else { far.addRect(CGRect(x: x, y: y, width: 2, height: 2)) }
         }
-        gc.fill(stars, with: .color(p.a.opacity(0.35)))
-        let bars = 12 + Int(lay.r(2) * 10)
-        let bw = (s.width - 48) / CGFloat(bars)
+        gc.fill(far, with: .color(p.ink.opacity(0.35)))
+        gc.fill(near, with: .color(p.a.opacity(0.55)))
+        guard scene == 0 else { return }
+        let bars = 12 + Int(lay.r(2) * 6) * 2
+        let bw = ((s.width - 48) / CGFloat(bars)).rounded(.down)
         var low = Path(), mid = Path(), high = Path()
         for i in 0..<bars {
             let k = Double(i)
@@ -865,19 +1136,13 @@ enum WPainter {
             }
         }
         gc.fill(low, with: .color(p.a)); gc.fill(mid, with: .color(p.b)); gc.fill(high, with: .color(p.c))
-        var lines = Path()
-        var y: CGFloat = 0
-        while y < s.height {
-            lines.addRect(CGRect(x: 0, y: y, width: s.width, height: 2))
-            y += 4
-        }
-        gc.fill(lines, with: .color(.black.opacity(0.28)))
-        gc.fill(Path(CGRect(origin: .zero, size: s)), with: .radialGradient(Gradient(colors: [.clear, .black.opacity(0.65)]),
-                                                                           center: CGPoint(x: s.width / 2, y: s.height / 2), startRadius: s.width * 0.45, endRadius: s.height * 0.75))
     }
+
+    // MARK: Collage
 
     // Torn paper shapes, tape and a sticker, swaying gently; each slide shuffles where they're stuck.
     static func collage(_ p: WPalette, _ lay: WLay, _ gc: inout GraphicsContext, _ s: CGSize, _ t: Double) {
+        paper(p, &gc, s, specks: 300)
         func torn(_ rect: CGRect, seed: UInt64) -> Path {
             var rng = SeededRNG(seed: seed)
             var path = Path()

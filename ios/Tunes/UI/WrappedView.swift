@@ -221,77 +221,78 @@ struct WrappedView: View {
     @State private var index = 0
     @State private var clock = WrappedClock()
     @State private var loaded = false
-    @State private var paused = false
+    /// Held down (after a moment, so quick taps don't stutter the music) or paused with the button.
+    @State private var held = false
+    @State private var pinned = false
     @State private var pressStart: Date?
+    @State private var pressTask: Task<Void, Never>?
     @State private var forward = true
     @State private var songFor: [WrappedSlide: Int] = [:]
+    /// Each genre's songs, most played first, for the "Your sound" slide.
+    @State private var genreSongs: [String: [Int]] = [:]
     @State private var answered: Set<WrappedSlide> = []
     @State private var showShare = false
     @State private var muted = false
     @State private var choice: ThemeChoice = .random
-    /// One theme and one color variation per slide (mood slides keep their own colors; Shuffle changes the theme too).
+    /// One theme, color variation and scene per slide (mood slides keep their own colors; Shuffle changes the theme too).
     @State private var styles: [WrappedStyle] = []
     @State private var palettes: [WPalette] = []
+    @State private var scenes: [Int] = []
     @State private var baseStyle: WrappedStyle = WrappedStyle.allCases.randomElement() ?? .classic
     @State private var pickerOpen = false
     @State private var receipt: WrappedData.Receipt?
     @State private var playingGenre: String?
+    /// Bumped by Remix, so the artwork rearranges itself too.
+    @State private var remixes = 0
     /// Set when Wrapped was opened as a recap for a specific week or month.
     @State private var request: AppModel.WrappedRequest?
 
     private var slide: WrappedSlide { slides.indices.contains(index) ? slides[index] : .intro }
     private var style: WrappedStyle { styles.indices.contains(index) ? styles[index] : baseStyle }
     private var palette: WPalette { palettes.indices.contains(index) ? palettes[index] : style.variations[0] }
-    private var look: WrappedLook { WrappedLook(style: style, palette: palette) }
+    private var scene: Int { scenes.indices.contains(index) ? scenes[index] : 0 }
+    private var look: WrappedLook { WrappedLook(style: style, palette: palette, scene: scene) }
     private var place: ListeningPlace? { slide == .place ? data?.place?.place : nil }
     private var ink: Color { place != nil ? Color(hex: "#F0F9FF") : palette.ink }
+    private var paused: Bool { held || pinned }
+    private var audioPaused: Bool { held || pinned || showShare }
+    private var bespoke: Bool { place == nil && ThemedSlides.isBespoke(style, slide) }
+    private var deck: VinylDeck.Size? {
+        guard style == .vinyl, place == nil else { return nil }
+        return VinylDeck.full.contains(slide) ? .full : .compact
+    }
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if loaded {
-                WrappedStyleBackground(look: look, layout: index, place: place)
-                    .ignoresSafeArea()
-                    .transition(.opacity)
-            }
+            stage
+                .contentShape(Rectangle())
+                .gesture(pressGesture)
 
-            if loaded && style == .lava && place == nil {
-                // Lava's frosted glass panel behind the words.
-                RoundedRectangle(cornerRadius: 34, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .overlay(RoundedRectangle(cornerRadius: 34, style: .continuous).stroke(.white.opacity(0.45), lineWidth: 1))
-                    .padding(.horizontal, 14)
-                    .padding(.top, 96)
-                    .padding(.bottom, 26)
-                    .environment(\.colorScheme, .dark)
-                    .opacity(0.85)
-                    .transition(.opacity)
-            }
-
-            if let data, loaded {
-                slideView(data)
-                    .id("\(index)-\(style.rawValue)-slide")
-                    .transition(WrappedTransitions.forStyle(style, forward: forward))
-                    .foregroundStyle(ink)
-                    .padding(.top, place == nil && slide != .intro ? style.contentTop : 70)
-                    .padding(.horizontal, 26)
-                    .padding(.bottom, place == nil ? style.contentBottom : 40)
+            if loaded && style == .arcade && place == nil {
+                ArcadeScreen().ignoresSafeArea().allowsHitTesting(false)
             }
 
             VStack(spacing: 10) {
                 progressBars
-                HStack {
+                HStack(spacing: 2) {
                     Button { muted.toggle(); app.wrappedAudio.muted = muted } label: {
                         Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill").frame(width: 44, height: 44)
                     }
                     .accessibilityLabel(muted ? "Unmute" : "Mute")
+                    Button { pinned.toggle(); app.haptic(.light) } label: {
+                        Image(systemName: paused ? "play.fill" : "pause.fill")
+                            .contentTransition(.symbolEffect(.replace))
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel(paused ? "Play" : "Pause")
                     Button { remix() } label: {
                         Label("Remix", systemImage: "wand.and.stars").font(.subheadline.weight(.bold)).padding(.horizontal, 10).frame(height: 32)
                             .background(.quaternary, in: Capsule())
                     }
-                    .accessibilityHint("Picks different songs")
+                    .padding(.leading, 6)
+                    .accessibilityHint("New songs and colors")
                     Spacer()
-                    if paused && !pickerOpen { Image(systemName: "pause.fill").transition(.scale.combined(with: .opacity)) }
                     Button { close() } label: { Image(systemName: "xmark").font(.headline).frame(width: 44, height: 44) }
                         .accessibilityLabel("Close")
                 }
@@ -304,15 +305,20 @@ struct WrappedView: View {
             if let receipt {
                 ReceiptOverlay(receipt: receipt) {
                     withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { self.receipt = nil }
-                    setPaused(false)
                 }
                 .transition(.opacity)
                 .zIndex(5)
             }
+
+            if pickerOpen {
+                ThemePanel(choice: choice, current: style, pick: { setChoice($0) }) {
+                    withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) { pickerOpen = false }
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .zIndex(6)
+            }
         }
         .environment(\.wrapped, look)
-        .contentShape(Rectangle())
-        .gesture(pressGesture)
         .animation(.spring(response: 0.55, dampingFraction: 0.86), value: index)
         .animation(.easeInOut(duration: 0.6), value: loaded)
         .animation(.easeInOut(duration: 0.25), value: paused)
@@ -328,37 +334,87 @@ struct WrappedView: View {
                 load(.year)
             }
         }
-        .onDisappear { app.wrappedAudio.stop() }
+        .onDisappear { pressTask?.cancel(); app.wrappedAudio.stop() }
         .task { await tick() }
-        .sheet(isPresented: $showShare, onDismiss: { setPaused(false) }) {
+        .sheet(isPresented: $showShare) {
             if let data { ShareCardEditor(data: data).environment(app) }
         }
-        .onChange(of: pickerOpen) { _, open in setPaused(open) }
+        .onChange(of: audioPaused) { _, on in app.wrappedAudio.setPaused(on) }
+    }
+
+    /// The background, the slide and the theme's own pieces around it (Vinyl's record).
+    @ViewBuilder
+    private var stage: some View {
+        ZStack {
+            if loaded {
+                WrappedStyleBackground(look: look, layout: index + remixes * 1000, place: place,
+                                       still: bespoke && ThemedSlides.coversScreen(style, slide))
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+            }
+            if loaded, let deck, let d = data {
+                VinylDeck(size: deck, ring: deckRing(slide, d), art: deckArt(slide, d), label: palette.a)
+                    .transition(.opacity)
+            }
+            if let data, loaded {
+                slideView(data)
+                    .id("\(index)-\(style.rawValue)-slide")
+                    .transition(WrappedTransitions.forStyle(style, forward: forward))
+                    .foregroundStyle(ink)
+                    .padding(.top, bespoke ? 0 : contentTop)
+                    .padding(.horizontal, bespoke ? 0 : 26)
+                    .padding(.bottom, bespoke ? 0 : (place == nil ? style.contentBottom : 40))
+            }
+        }
+    }
+
+    /// Where a slide's text starts, below whatever the theme draws at the top.
+    private var contentTop: CGFloat {
+        if place != nil { return 70 }
+        if let deck { return deck == .full ? VinylDeck.contentTop : 182 }
+        if slide == .intro { return 70 }
+        if style == .shapes && scene == 2 { return 70 }
+        if style == .shapes && scene == 1 { return 250 }
+        return style.contentTop
     }
 
     // MARK: Slide content
 
     @ViewBuilder
     private func slideView(_ d: WrappedData) -> some View {
+        if bespoke {
+            ThemedSlides(style: style, slide: slide, data: d, playingGenre: playingGenre,
+                         songReceipt: { openReceipt(d.receipt(song: $0)) },
+                         artistReceipt: { openReceipt(d.receipt(artist: $0)) },
+                         playGenre: { playGenre($0) },
+                         share: { showShare = true })
+        } else {
+            standardSlide(d)
+        }
+    }
+
+    @ViewBuilder
+    private func standardSlide(_ d: WrappedData) -> some View {
         switch slide {
         case .intro:
-            IntroSlide(data: d, range: range, choice: choice, style: style, pickerOpen: $pickerOpen,
-                       pick: { r in request = nil; load(r) }, pickStyle: { setChoice($0) })
+            IntroSlide(data: d, range: range, choice: choice, style: style,
+                       pick: { r in request = nil; load(r) },
+                       openThemes: { withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) { pickerOpen = true } })
         case .introTrack: IntroTrackSlide(data: d)
         case .guessTime:
             let hours = d.total / 3600
             let useHours = hours >= 3
             let real = useHours ? Int(hours.rounded()) : Int(d.total / 60)
             let unit = useHours ? "hours" : "minutes"
-            GuessSlide(kicker: "Before we tell you", question: "How long do you think you listened \(d.periodName)?",
+            GuessSlide(kicker: "Guess first", question: "How long did you listen \(d.periodName)?",
                        options: Self.guessOptions(real).map { "\($0) \(unit)" }, correct: "\(real) \(unit)",
-                       reveal: { right in right ? "Spot on. You know yourself." : "It was \(real) \(unit)." },
+                       reveal: { right in right ? "Right on." : "It was \(real) \(unit)." },
                        answered: binding(.guessTime))
         case .guessArtist:
             let names = Array(d.topArtists.prefix(4).map(\.artist.name))
             GuessSlide(kicker: "Guess first", question: "Who was your top artist \(d.periodName)?",
                        options: names.shuffled(), correct: names.first ?? "",
-                       reveal: { right in right ? "Of course it was." : "Not quite. Here's who it was." },
+                       reveal: { right in right ? "You got it." : "Not this time. Here's who it was." },
                        answered: binding(.guessArtist))
         case .minutes: MinutesSlide(data: d)
         case .biggestDay: BiggestDaySlide(data: d)
@@ -375,18 +431,18 @@ struct WrappedView: View {
         case .years: YearsSlide(data: d)
         case .journey: JourneySlide(data: d)
         case .obsessed: FactSlide(kicker: "Obsessed", fact: d.binge, big: { "\($0.value) times in a row" },
-                                  line: { "You played \($0.title) by \($0.artist) back to back, \($0.value) times." })
+                                  line: { "\($0.title) by \($0.artist), back to back." })
         case .rideOrDie: FactSlide(kicker: "Ride or die", fact: d.rideOrDie, big: { $0.title },
-                                   line: { "You came back to it on \($0.value) different days. \($0.artist) would be proud." })
+                                   line: { "By \($0.artist). You played it on \($0.value) different days." })
         case .comeback: FactSlide(kicker: "The comeback", fact: d.comeback, big: { $0.title },
-                                  line: { "After \($0.value) days away, you found your way back to it." })
+                                  line: { "You went \($0.value) days without it, then came back." })
         case .skipped: FactSlide(kicker: "Skipped, sorry", fact: d.skipped, big: { $0.title },
-                                 line: { "You skipped it \($0.value) times. It's not the song. Okay, maybe it's the song." })
+                                 line: { "By \($0.artist). You skipped it \($0.value) times." })
         case .compare: CompareSlide(data: d)
         case .whereItBegan: FactSlide(kicker: "Where it began", fact: d.firstSong, big: { $0.title },
-                                      line: { _ in "Your very first song in Tunes\(d.firstDate.map { ", on \(Fmt.day($0))" } ?? ""). Look how far you've come." })
+                                      line: { f in "By \(f.artist). The first song you played in Tunes\(d.firstDate.map { ", on \(Fmt.day($0))" } ?? "")." })
         case .frontToBack: FrontToBackSlide(data: d)
-        case .summary: SummarySlide(data: d) { setPaused(true); showShare = true }
+        case .summary: SummarySlide(data: d) { showShare = true }
         }
     }
 
@@ -420,23 +476,23 @@ struct WrappedView: View {
     private var pressGesture: some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { _ in
-                guard receipt == nil, !pickerOpen else { return }
-                if pressStart == nil {
-                    pressStart = .now
-                    setPaused(true)
+                guard receipt == nil, pressStart == nil else { return }
+                pressStart = .now
+                // Only a real hold pauses, so a quick tap doesn't make the music stutter.
+                pressTask?.cancel()
+                pressTask = Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(220))
+                    if !Task.isCancelled { held = true }
                 }
             }
             .onEnded { v in
-                if pickerOpen {
-                    withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { pickerOpen = false }
-                    return
-                }
-                guard receipt == nil else { return }
-                let held = Date.now.timeIntervalSince(pressStart ?? .now)
+                pressTask?.cancel()
+                let holdTime = Date.now.timeIntervalSince(pressStart ?? .now)
                 pressStart = nil
-                if !showShare { setPaused(false) }
+                held = false
+                guard receipt == nil else { return }
                 if v.translation.height > 120 { close(); return }
-                if held < 0.3 && abs(v.translation.width) < 20 {
+                if holdTime < 0.3 && abs(v.translation.width) < 20 {
                     let width = UIScreen.main.bounds.width
                     if v.location.x < width * 0.3 { go(-1) } else { go(1) }
                 } else if v.translation.width < -60 {
@@ -447,15 +503,15 @@ struct WrappedView: View {
             }
     }
 
-    private func setPaused(_ on: Bool) {
-        paused = on
-        app.wrappedAudio.setPaused(on)
-    }
-
     private func tick() async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(33))
             guard data != nil, !paused, !showShare, receipt == nil, !pickerOpen else { continue }
+            // While you're listening to a genre, the slide waits for you.
+            if playingGenre != nil {
+                if app.wrappedAudio.isPlaying { continue }
+                playingGenre = nil
+            }
             if slide.waitsForAnswer && !answered.contains(slide) { continue }
             if slide == .summary && clock.progress >= 1 { continue }
             clock.progress = min(1, clock.progress + 0.033 / slide.duration)
@@ -470,10 +526,10 @@ struct WrappedView: View {
         forward = step > 0
         pickerOpen = false
         clock.progress = 0
+        playingGenre = nil
         withAnimation(.spring(response: 0.55, dampingFraction: 0.86)) {
             index = target
         }
-        playingGenre = nil
         app.haptic(.selection)
         playSong()
     }
@@ -484,7 +540,6 @@ struct WrappedView: View {
     }
 
     private func openReceipt(_ r: WrappedData.Receipt) {
-        setPaused(true)
         app.haptic(.light)
         withAnimation(.spring(response: 0.5, dampingFraction: 0.82)) { receipt = r }
     }
@@ -497,13 +552,15 @@ struct WrappedView: View {
         index = 0
         clock.progress = 0
         answered = []
+        playingGenre = nil
         pickPalettes()
-        pickSongs(random: false)
+        pickSongs(remix: false)
         playSong()
         if !loaded { withAnimation(.easeInOut(duration: 0.6)) { loaded = true } }
     }
 
     /// Which slides each period gets: a week stays short, all time looks at the big picture.
+    /// After the "which song" quiz, your top songs come straight away, then your top artist.
     static func slides(for d: WrappedData) -> [WrappedSlide] {
         var list: [WrappedSlide] = [.intro]
         let short = d.isShort
@@ -519,9 +576,9 @@ struct WrappedView: View {
         list.append(.minutes)
         add(.biggestDay, d.biggest != nil)
         add(.quiz, !short && d.topSongs.count >= 4)
+        add(.topSongs, !d.topSongs.isEmpty)
         add(.guessArtist, !short && d.topArtists.count >= 4)
         add(.topArtist, !d.topArtists.isEmpty)
-        add(.topSongs, !d.topSongs.isEmpty)
         add(.journey, !short && !all && d.journey.compactMap(\.rank).count >= 3)
         add(.obsessed, !short && d.binge != nil)
         add(.genres, !short && !d.genres.isEmpty)
@@ -541,35 +598,52 @@ struct WrappedView: View {
         return list
     }
 
-    /// Mood slides keep their colors in every theme; the rest get a random variation, never the same twice in a row.
-    private func pickPalettes() {
+    /// Picks a theme, a color variation and a scene for every slide. Mood slides keep their colors in every theme;
+    /// the rest get a random variation, never the same twice in a row. With `keepStyles` (Remix) the themes stay put.
+    private func pickPalettes(keepStyles: Bool = false) {
         guard let d = data else { return }
+        let before = palettes
         var outStyles: [WrappedStyle] = []
         var out: [WPalette] = []
+        var outScenes: [Int] = []
         var lastStyle: WrappedStyle?
-        var last = -1
-        for s in slides {
+        var last: WPalette?
+        for (i, s) in slides.enumerated() {
             let st: WrappedStyle
-            switch choice {
-            case .random: st = baseStyle
-            case .fixed(let f): st = f
-            case .shuffle: st = WrappedStyle.allCases.filter { $0 != lastStyle }.randomElement() ?? baseStyle
+            if keepStyles && styles.indices.contains(i) {
+                st = styles[i]
+            } else {
+                switch choice {
+                case .random: st = baseStyle
+                case .fixed(let f): st = f
+                case .shuffle: st = WrappedStyle.allCases.filter { $0 != lastStyle }.randomElement() ?? baseStyle
+                }
             }
             outStyles.append(st)
-            if st != lastStyle { last = -1 }
+            outScenes.append(ThemedSlides.scene(st, s, position: i))
+            if st != lastStyle { last = nil }
             lastStyle = st
             if let mood = Self.mood(s, d) {
-                out.append(st.palette(for: mood))
+                let p = st.palette(for: mood)
+                out.append(p)
+                last = p
                 continue
             }
-            let vars = st.variations
-            var i = Int.random(in: 0..<vars.count)
-            if vars.count > 1 && i == last { i = (i + 1 + Int.random(in: 0..<(vars.count - 1))) % vars.count }
-            last = i
-            out.append(vars[i])
+            var vars = st.variations
+            if let light = ThemedSlides.wantsLight(st, s) {
+                let fitting = vars.filter { $0.isLight == light }
+                if !fitting.isEmpty { vars = fitting }
+            }
+            var options = vars.filter { $0 != last }
+            // Remix always changes the colors of the slide you're on.
+            if keepStyles && i == index && before.indices.contains(i) { options = options.filter { $0 != before[i] } }
+            let p = options.randomElement() ?? vars.randomElement() ?? st.variations[0]
+            out.append(p)
+            last = p
         }
         styles = outStyles
         palettes = out
+        scenes = outScenes
     }
 
     private static func mood(_ s: WrappedSlide, _ d: WrappedData) -> WMood? {
@@ -589,9 +663,12 @@ struct WrappedView: View {
         app.haptic(.light)
     }
 
-    /// Remix picks different songs for the slides (colors stay random per slide).
+    /// Remix: different songs (the slide you're on always gets a new one), new colors and a new arrangement.
     private func remix() {
-        pickSongs(random: true)
+        remixes += 1
+        pickSongs(remix: true)
+        pickPalettes(keepStyles: true)
+        playingGenre = nil
         playSong()
         app.haptic(.medium)
     }
@@ -601,69 +678,162 @@ struct WrappedView: View {
         app.wrappedAudio.play(id.flatMap { app.library.entry($0) })
     }
 
-    /// Tapping a genre plays your top song in it.
+    /// Tapping a genre plays your most played song in it. The slide waits while it plays.
     private func playGenre(_ name: String) {
-        guard let d = data else { return }
         let lib = app.library
-        let ids = d.topSongs.map(\.songID) + d.records.map(\.songID)
-        guard let id = ids.first(where: { id in lib.isDownloaded(id) && d.records.contains { $0.songID == id && $0.genre == name } }) else {
+        guard let id = (genreSongs[name] ?? []).first(where: { lib.isDownloaded($0) }), let entry = lib.entry(id) else {
             app.show("No downloaded \(name) songs to play")
             return
         }
+        if playingGenre == name {
+            // Tapping it again goes back to the slide's own song.
+            playingGenre = nil
+            playSong()
+            return
+        }
         playingGenre = name
-        app.wrappedAudio.play(lib.entry(id))
+        app.wrappedAudio.play(entry)
         app.haptic(.light)
     }
 
-    /// One song per slide, each relevant to what's on screen, never the same twice.
-    private func pickSongs(random: Bool) {
+    /// One song per slide: the song the slide is about. If another slide needs that song more, it plays another
+    /// song shown on the slide, or else one by the same artist. No song plays twice.
+    private func pickSongs(remix: Bool) {
         guard let d = data else { return }
         let lib = app.library
+        let previous = songFor
+        let present = Set(slides)
         var used = Set<Int>()
         var map: [WrappedSlide: Int] = [:]
-        let top = d.topSongs.map(\.songID).filter { lib.isDownloaded($0) }
-        func songs(byArtist id: Int) -> [Int] {
-            let ranked = d.topSongs.filter { s in d.records.contains { $0.songID == s.songID && $0.allArtists.contains { $0.id == id } } }.map(\.songID)
-            return ranked + lib.songs(byArtist: id).map(\.id)
+        let top = d.topSongs.map(\.songID)
+
+        // One pass over the plays: each song's artist and genre, in order of plays.
+        var artistOf: [Int: Int] = [:]
+        var genreOrder: [String: [Int]] = [:]
+        var seenGenre = Set<Int>()
+        for s in d.topSongs { artistOf[s.songID] = s.artist.id }
+        for r in d.records {
+            if artistOf[r.songID] == nil { artistOf[r.songID] = r.artist.id }
+            if let g = r.genre, seenGenre.insert(r.songID).inserted { genreOrder[g, default: []].append(r.songID) }
         }
-        func take(_ slide: WrappedSlide, _ candidates: [Int]) {
-            var list = candidates.filter { lib.isDownloaded($0) && !used.contains($0) }
-            if random { list.shuffle() }
-            if let id = list.first ?? top.filter({ !used.contains($0) }).randomElement() ?? lib.entries.map(\.id).filter({ !used.contains($0) }).randomElement() {
-                used.insert(id)
-                map[slide] = id
+        let rank = Dictionary(top.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        var genres: [String: [Int]] = [:]
+        for (g, ids) in genreOrder {
+            genres[g] = ids.sorted { (rank[$0] ?? Int.max) < (rank[$1] ?? Int.max) }
+        }
+        genreSongs = genres
+
+        var artistCache: [Int: [Int]] = [:]
+        func byArtist(_ id: Int?) -> [Int] {
+            guard let id else { return [] }
+            if let hit = artistCache[id] { return hit }
+            let list = d.topSongs.filter { $0.artist.id == id }.map(\.songID) + lib.songs(byArtist: id).map(\.id)
+            artistCache[id] = list
+            return list
+        }
+        func artist(of song: Int?) -> Int? { song.flatMap { artistOf[$0] } }
+
+        func assign(_ s: WrappedSlide, _ candidates: [Int]) {
+            guard present.contains(s) else { return }
+            var seen = Set<Int>()
+            var list = candidates.filter { lib.isDownloaded($0) && !used.contains($0) && seen.insert($0).inserted }
+            let avoid = remix ? previous[s] : nil
+            if let avoid { list = list.filter { $0 != avoid }.shuffled() }
+            var pick = list.first
+            if pick == nil {
+                let pool = top.filter { lib.isDownloaded($0) && !used.contains($0) && $0 != avoid }
+                pick = remix ? pool.randomElement() : pool.first
+            }
+            if pick == nil {
+                pick = lib.entries.map(\.id).filter { !used.contains($0) && $0 != avoid }.randomElement()
+            }
+            if pick == nil { pick = top.first(where: { lib.isDownloaded($0) && $0 != avoid }) }
+            if let pick { used.insert(pick); map[s] = pick }
+        }
+        func fact(_ f: StatsStore.SongFact?) -> [Int] {
+            guard let f else { return [] }
+            return [f.songID] + byArtist(artistOf[f.songID])
+        }
+
+        // Songs the slide is about come first; slides that only need some music come last.
+        assign(.topSongs, Array(top.prefix(5)))
+        assign(.skipped, fact(d.skipped))
+        assign(.introTrack, [d.introTrack?.record.songID].compactMap { $0 } + byArtist(d.introTrack?.record.artist.id))
+        assign(.whereItBegan, fact(d.firstSong))
+        assign(.biggestDay, [d.biggest?.topSong?.songID].compactMap { $0 } + byArtist(d.biggest?.topSong?.artist.id))
+        assign(.obsessed, fact(d.binge))
+        assign(.rideOrDie, fact(d.rideOrDie))
+        assign(.comeback, fact(d.comeback))
+        assign(.timeMachine, [d.oldest?.songID].compactMap { $0 } + byArtist(d.oldest?.artist.id))
+        if let p = d.place { assign(.place, p.songs.map(\.songID) + byArtist(p.songs.first?.artist.id)) }
+        if let st = d.soundStatus {
+            switch st.kind {
+            case .romantic: assign(.soundStatus, Array(top.prefix(3)) + byArtist(artist(of: top.first)))
+            case .steady: assign(.soundStatus, byArtist(d.topArtists.first?.artist.id))
+            case .dater: assign(.soundStatus, d.discoveries.flatMap { byArtist($0.artist.id).prefix(2) })
+            case .complicated: assign(.soundStatus, d.genres.prefix(2).flatMap { (genres[$0.name] ?? []).prefix(3) })
+            case .slowBurn: assign(.soundStatus, albumSongs(d.albumsDone.first?.id) + Array(top.dropFirst(5)))
+            case .freeSpirit: assign(.soundStatus, Array(top.dropFirst(5)))
             }
         }
-        // The #1 song is saved for the top songs reveal, so the quiz isn't spoiled.
-        if let first = top.first { used.insert(first); map[.topSongs] = first }
-        take(.intro, Array(top.dropFirst(4).prefix(8)))
-        take(.introTrack, [d.introTrack?.record.songID].compactMap { $0 })
-        take(.guessTime, Array(top.dropFirst(6).prefix(6)))
-        take(.minutes, Array(top.dropFirst(1).prefix(2)))
-        take(.biggestDay, [d.biggest?.topSong?.songID].compactMap { $0 })
-        take(.quiz, Array(top.dropFirst(8)))
-        take(.guessArtist, Array(top.dropFirst(10)))
-        if let a = d.topArtists.first { take(.topArtist, songs(byArtist: a.artist.id)) }
-        if let g = d.genres.first {
-            take(.genres, d.records.filter { $0.genre == g.name }.map(\.songID))
+        assign(.genres, d.genres.flatMap { (genres[$0.name] ?? []).prefix(4) })
+        assign(.discoveries, d.discoveries.flatMap { byArtist($0.artist.id).prefix(3) })
+        assign(.frontToBack, d.albumsDone.prefix(6).flatMap { albumSongs($0.id) })
+        assign(.topArtist, byArtist(d.topArtists.first?.artist.id))
+        assign(.journey, [top.first].compactMap { $0 } + byArtist(artist(of: top.first)))
+        let guessIDs = Set(d.topArtists.prefix(4).map(\.artist.id))
+        assign(.guessArtist, top.dropFirst(5).filter { !guessIDs.contains(artistOf[$0] ?? -1) })
+        assign(.quiz, Array(top.dropFirst(4)))
+        if let last = d.years.last, let id = d.records.last(where: { $0.artist.name == last.artist })?.artist.id {
+            assign(.years, byArtist(id))
         }
-        if let a = d.discoveries.first { take(.discoveries, songs(byArtist: a.artist.id)) }
+        assign(.intro, Array(top.dropFirst(5).prefix(10)))
+        assign(.guessTime, Array(top.dropFirst(6)))
+        assign(.minutes, Array(top.dropFirst(1).prefix(4)))
         let cal = Calendar.current
-        take(.clock, d.records.filter { cal.component(.hour, from: $0.start) == d.peakHour }.map(\.songID))
-        take(.soundStatus, Array(top.prefix(3)))
-        take(.place, d.place?.songs.map(\.songID) ?? [])
-        take(.timeMachine, [d.oldest?.songID].compactMap { $0 })
-        take(.years, Array(top.dropFirst(2).prefix(6)))
-        take(.streak, Array(top.dropFirst(2)))
-        take(.obsessed, [d.binge?.songID].compactMap { $0 })
-        take(.whereItBegan, [d.firstSong?.songID].compactMap { $0 })
-        take(.rideOrDie, [d.rideOrDie?.songID].compactMap { $0 })
-        take(.comeback, [d.comeback?.songID].compactMap { $0 })
-        take(.skipped, Array(top.dropFirst(3).prefix(6)))
-        take(.compare, Array(top.prefix(10)))
-        take(.journey, Array(top.dropFirst(1).prefix(5)))
-        take(.summary, Array(top.prefix(6)))
+        assign(.clock, d.records.filter { cal.component(.hour, from: $0.start) == d.peakHour }.map(\.songID))
+        assign(.streak, Array(top.dropFirst(2)))
+        assign(.compare, Array(top.prefix(12)))
+        assign(.summary, Array(top.prefix(8)))
         songFor = map
+    }
+
+    private func albumSongs(_ id: Int?) -> [Int] {
+        guard let id else { return [] }
+        return app.library.entries.filter { $0.song.album?.id == id }.map(\.song.id)
+    }
+
+    // MARK: Vinyl
+
+    /// The words that run round the record's label.
+    private func deckRing(_ s: WrappedSlide, _ d: WrappedData) -> String {
+        switch s {
+        case .intro: return "TUNES WRAPPED · \(d.periodName.uppercased())"
+        case .introTrack: return "INTRO TRACK · \(d.introTrack?.record.title.uppercased() ?? "")"
+        case .whereItBegan: return "WHERE IT BEGAN · \(d.firstSong?.title.uppercased() ?? "")"
+        case .minutes: return "\(Int(d.total / 60)) MINUTES · \(d.daysListened) DAYS"
+        case .biggestDay: return "BIGGEST DAY · \(d.biggest.map { Fmt.day($0.day).uppercased() } ?? "")"
+        case .topArtist: return "YOUR TOP ARTIST · \(d.topArtists.first?.artist.name.uppercased() ?? "")"
+        case .obsessed: return "OBSESSED · \(d.binge?.title.uppercased() ?? "")"
+        case .rideOrDie: return "RIDE OR DIE · \(d.rideOrDie?.title.uppercased() ?? "")"
+        case .comeback: return "THE COMEBACK · \(d.comeback?.title.uppercased() ?? "")"
+        case .skipped: return "SKIPPED · \(d.skipped?.title.uppercased() ?? "")"
+        case .timeMachine: return "TIME MACHINE · \(d.averageYear.map { String($0) } ?? "")"
+        case .soundStatus: return "SOUND STATUS · \(d.soundStatus?.kind.rawValue.uppercased() ?? "")"
+        case .guessTime: return "GUESS FIRST · HOW LONG?"
+        case .compare: return "THIS TIME VS \(d.previousName.uppercased())"
+        case .genres: return "YOUR SOUND · \(d.genres.first?.name.uppercased() ?? "")"
+        default: return "TUNES WRAPPED · SIDE \(index % 2 == 0 ? "A" : "B")"
+        }
+    }
+
+    /// What sits on the label: the artist's picture on artist slides, otherwise the cover of the song playing.
+    private func deckArt(_ s: WrappedSlide, _ d: WrappedData) -> VinylDeck.Art? {
+        if s == .topArtist, let a = d.topArtists.first?.artist {
+            return .init(url: a.pictureURL, local: a.localPictureURL, seed: a.id)
+        }
+        guard let id = songFor[s], let song = app.library.entry(id)?.song else { return nil }
+        return .init(url: song.artworkURL, local: song.localArtworkURL, seed: song.id)
     }
 }
 
@@ -695,9 +865,9 @@ struct WrappedBackground: View {
 
 // MARK: - Slide views
 
-/// How things arrive on a slide, different for every theme: Poster slams in, Vinyl swings round, Arcade blinks on
-/// line by line, Collage drops in like a sticker, Night Drive rushes toward you, Lava comes into focus…
-private struct Appear: ViewModifier {
+/// How things arrive on a slide, different for every theme: Poster slams in, Vinyl swings round, Arcade blinks on,
+/// Collage drops in like a sticker, Night Drive rushes toward you, Lava comes into focus…
+struct Appear: ViewModifier {
     let delay: Double
     @State private var shown = false
     @Environment(\.wrapped) private var w
@@ -708,48 +878,36 @@ private struct Appear: ViewModifier {
         case .classic:
             content.opacity(h ? 0 : 1).offset(y: h ? 24 : 0)
                 .onAppear { show(.spring(response: 0.6, dampingFraction: 0.8)) }
-        case .topo:
+        case .terrain:
             content.opacity(h ? 0 : 1).blur(radius: h ? 8 : 0).offset(y: h ? 14 : 0)
                 .onAppear { show(.easeOut(duration: 0.7)) }
         case .aurora:
             content.opacity(h ? 0 : 1).blur(radius: h ? 14 : 0).scaleEffect(h ? 1.06 : 1, anchor: .leading)
                 .onAppear { show(.easeOut(duration: 0.9)) }
-        case .editorial:
-            content.opacity(h ? 0 : 1).offset(y: h ? 10 : 0)
-                .onAppear { show(.easeInOut(duration: 0.9)) }
         case .shapes:
             content.opacity(h ? 0 : 1).scaleEffect(h ? 0.6 : 1, anchor: .bottomLeading).rotationEffect(.degrees(h ? -6 : 0), anchor: .bottomLeading)
-                .onAppear { show(.spring(response: 0.55, dampingFraction: 0.55)) }
-        case .waves:
-            content.opacity(h ? 0 : 1).offset(y: h ? 40 : 0).rotationEffect(.degrees(h ? 2 : 0))
-                .onAppear { show(.spring(response: 0.8, dampingFraction: 0.7)) }
-        case .dots:
-            content.opacity(h ? 0 : 1).scaleEffect(h ? 0.85 : 1)
-                .onAppear { show(.spring(response: 0.5, dampingFraction: 0.75)) }
-        case .stripes:
-            content.opacity(h ? 0 : 1).offset(x: h ? -60 : 0)
-                .onAppear { show(.spring(response: 0.5, dampingFraction: 0.8)) }
+                .onAppear { show(.spring(response: 0.55, dampingFraction: 0.62)) }
         case .vinyl:
-            content.opacity(h ? 0 : 1).rotationEffect(.degrees(h ? -12 : 0), anchor: .bottomLeading).offset(x: h ? -20 : 0)
-                .onAppear { show(.spring(response: 0.7, dampingFraction: 0.7)) }
+            content.opacity(h ? 0 : 1).rotationEffect(.degrees(h ? -10 : 0), anchor: .bottomLeading).offset(x: h ? -20 : 0)
+                .onAppear { show(.spring(response: 0.7, dampingFraction: 0.75)) }
         case .riso:
-            content.opacity(h ? 0 : 1).offset(x: h ? 8 : 0, y: h ? -4 : 0)
-                .onAppear { show(.interpolatingSpring(stiffness: 260, damping: 9)) }
+            content.opacity(h ? 0 : 1).offset(x: h ? 6 : 0, y: h ? -3 : 0)
+                .onAppear { show(.spring(response: 0.5, dampingFraction: 0.82)) }
         case .drive:
-            content.opacity(h ? 0 : 1).scaleEffect(h ? 0.4 : 1).blur(radius: h ? 6 : 0)
+            content.opacity(h ? 0 : 1).scaleEffect(h ? 0.5 : 1).blur(radius: h ? 6 : 0)
                 .onAppear { show(.easeOut(duration: 0.6)) }
         case .lava:
-            content.opacity(h ? 0 : 1).blur(radius: h ? 18 : 0).scaleEffect(h ? 0.96 : 1)
+            content.opacity(h ? 0 : 1).blur(radius: h ? 16 : 0).offset(y: h ? 20 : 0)
                 .onAppear { show(.easeOut(duration: 1.0)) }
         case .poster:
-            content.opacity(h ? 0 : 1).scaleEffect(h ? 1.5 : 1, anchor: .leading)
+            content.opacity(h ? 0 : 1).scaleEffect(h ? 1.4 : 1, anchor: .leading)
                 .onAppear { show(.spring(response: 0.32, dampingFraction: 0.9)) }
         case .arcade:
             content.opacity(h ? 0 : 1).scaleEffect(x: 1, y: h ? 0.05 : 1)
                 .onAppear { show(.easeOut(duration: 0.12)) }
         case .collage:
             content.opacity(h ? 0 : 1).offset(y: h ? -50 : 0).rotationEffect(.degrees(h ? 8 : 0))
-                .onAppear { show(.spring(response: 0.55, dampingFraction: 0.6)) }
+                .onAppear { show(.spring(response: 0.55, dampingFraction: 0.62)) }
         }
     }
 
@@ -763,18 +921,18 @@ enum WrappedTransitions {
     static func forStyle(_ style: WrappedStyle, forward: Bool) -> AnyTransition {
         let lead: Edge = forward ? .trailing : .leading, trail: Edge = forward ? .leading : .trailing
         switch style {
-        case .classic, .waves:
+        case .classic:
             return .asymmetric(insertion: .move(edge: lead).combined(with: .opacity).combined(with: .scale(scale: 0.96)),
                                removal: .move(edge: trail).combined(with: .opacity))
-        case .topo, .aurora, .lava:
+        case .terrain, .aurora, .lava:
             return .asymmetric(insertion: .opacity.combined(with: .scale(scale: 1.04)), removal: .opacity.combined(with: .scale(scale: 0.94)))
-        case .editorial, .riso, .arcade:
+        case .riso, .arcade:
             return .opacity
         case .shapes, .collage:
             return .asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .move(edge: .top).combined(with: .opacity))
-        case .dots, .drive:
+        case .drive:
             return .asymmetric(insertion: .scale(scale: 0.6).combined(with: .opacity), removal: .scale(scale: 1.5).combined(with: .opacity))
-        case .stripes, .poster:
+        case .poster:
             return .push(from: lead)
         case .vinyl:
             return .asymmetric(insertion: .modifier(active: Spin(angle: forward ? 25 : -25, o: 0), identity: Spin(angle: 0, o: 1)),
@@ -792,11 +950,11 @@ enum WrappedTransitions {
 }
 
 extension View {
-    fileprivate func appear(_ delay: Double) -> some View { modifier(Appear(delay: delay)) }
+    func appear(_ delay: Double) -> some View { modifier(Appear(delay: delay)) }
 }
 
 /// The small heading above each slide, in the theme's style.
-private struct Kicker: View {
+struct Kicker: View {
     let text: String
     @Environment(\.wrapped) private var w
 
@@ -818,8 +976,14 @@ private struct Kicker: View {
                 Rectangle().frame(width: 40, height: 3)
                 label
             }
-        case .editorial, .riso, .arcade:
+        case .riso:
+            label.foregroundStyle(w.palette.b)
+                .padding(.horizontal, 6).padding(.vertical, 3)
+                .background(w.palette.bg)
+        case .arcade:
             label.foregroundStyle(w.palette.a)
+        case .aurora:
+            label.foregroundStyle(w.palette.a).shadow(color: w.palette.a.opacity(0.6), radius: 8)
         default:
             label.opacity(0.8)
         }
@@ -827,7 +991,7 @@ private struct Kicker: View {
 }
 
 /// Big display text in the theme's display font: misprinted ink for Riso, neon glow for Night Drive.
-private struct Big: View {
+struct Big: View {
     let text: String
     var size: CGFloat = 44
     @Environment(\.wrapped) private var w
@@ -843,14 +1007,21 @@ private struct Big: View {
             .minimumScaleFactor(0.5)
         switch w.style {
         case .riso:
+            // Two inks, a little out of register, printed on a paper label so the dots behind don't get in the way.
             base.foregroundStyle(w.palette.a)
-                .overlay(base.foregroundStyle(w.palette.b).offset(x: 3, y: 2).blendMode(.multiply).opacity(0.85))
+                .overlay(base.foregroundStyle(w.palette.b).offset(x: 2, y: 1.5).blendMode(.multiply).opacity(0.5))
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(w.palette.bg.opacity(0.92))
         case .drive:
             base.foregroundStyle(.white)
-                .shadow(color: .white.opacity(0.8), radius: 3)
+                .shadow(color: .black.opacity(0.55), radius: 6, y: 2)
                 .shadow(color: w.palette.a, radius: 14)
         case .arcade:
             base.foregroundStyle(w.palette.a).shadow(color: w.palette.a.opacity(0.8), radius: 8)
+        case .aurora:
+            base.shadow(color: w.palette.a.opacity(0.55), radius: 18)
+        case .lava:
+            base.shadow(color: .black.opacity(0.35), radius: 10, y: 3)
         default:
             base
         }
@@ -868,7 +1039,7 @@ private struct BigNumber: ViewModifier {
 }
 
 extension View {
-    fileprivate func wDisplay(_ size: CGFloat) -> some View { modifier(BigNumber(size: size)) }
+    func wDisplay(_ size: CGFloat) -> some View { modifier(BigNumber(size: size)) }
 }
 
 private struct IntroSlide: View {
@@ -876,11 +1047,18 @@ private struct IntroSlide: View {
     let range: StatsRange
     let choice: ThemeChoice
     let style: WrappedStyle
-    @Binding var pickerOpen: Bool
     let pick: (StatsRange) -> Void
-    let pickStyle: (ThemeChoice) -> Void
+    let openThemes: () -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.wrapped) private var w
+
+    private var themeLabel: String {
+        switch choice {
+        case .random: "Random · \(style.title)"
+        case .shuffle: "Shuffle"
+        case .fixed(let s): s.title
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -889,107 +1067,118 @@ private struct IntroSlide: View {
             Big(text: "Let's look back at \(data.periodName).", size: 46).appear(0.25)
             Text("Tap to go on. Hold to pause.").wFont(.body).opacity(0.8).appear(0.45)
             Spacer()
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach([StatsRange.week, .month, .year, .all]) { r in
-                        Button { pick(r) } label: {
-                            Text(r == .week ? "7 days" : (r == .month ? "30 days" : (r == .year ? "This year" : "All time")))
-                                .wFont(.subheadline, weight: 700)
-                                .padding(.horizontal, 14).frame(height: 38)
-                                .foregroundStyle(r == range ? w.palette.bg : w.palette.ink)
-                                .background(r == range ? AnyShapeStyle(w.palette.ink) : AnyShapeStyle(w.palette.ink.opacity(0.16)), in: Capsule())
-                        }
-                        .buttonStyle(PressStyle())
+            HStack(spacing: 6) {
+                ForEach([StatsRange.week, .month, .year, .all]) { r in
+                    Button { pick(r) } label: {
+                        Text(r == .week ? "7 days" : (r == .month ? "30 days" : (r == .year ? "This year" : "All time")))
+                            .wFont(.subheadline, weight: 700)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                            .frame(maxWidth: .infinity).frame(height: 40)
+                            .foregroundStyle(r == range ? w.palette.bg : w.palette.ink)
+                            .background(r == range ? AnyShapeStyle(w.palette.ink) : AnyShapeStyle(w.palette.ink.opacity(0.16)), in: Capsule())
                     }
+                    .buttonStyle(PressStyle())
                 }
             }
             .appear(0.6)
-            ThemePicker(choice: choice, style: style, open: $pickerOpen, pick: pickStyle)
-                .appear(0.7)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// "Theme: Random" on the first slide. Tap it for a scrollable list of every theme.
-private struct ThemePicker: View {
-    let choice: ThemeChoice
-    let style: WrappedStyle
-    @Binding var open: Bool
-    let pick: (ThemeChoice) -> Void
-    @Environment(\.wrapped) private var w
-
-    private var label: String {
-        switch choice {
-        case .random: "Random · \(style.title)"
-        case .shuffle: "Shuffle every slide"
-        case .fixed(let s): s.title
-        }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { open.toggle() }
-            } label: {
+            Button(action: openThemes) {
                 HStack(spacing: 10) {
                     Image(systemName: "paintpalette.fill")
                     Text("Theme").wFont(.subheadline, weight: 600).opacity(0.75)
-                    Text(label).wFont(.subheadline, weight: 700).lineLimit(1)
+                    Text(themeLabel).wFont(.subheadline, weight: 700).lineLimit(1)
                     Spacer()
-                    Image(systemName: "chevron.down").font(.caption.weight(.bold)).rotationEffect(.degrees(open ? 180 : 0))
+                    Image(systemName: "chevron.up").font(.caption.weight(.bold))
                 }
                 .padding(.horizontal, 14).frame(height: 46)
                 .background(w.palette.ink.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .buttonStyle(PressStyle())
-            if open {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 4) {
-                        row(.random, title: "Random", blurb: "One theme, picked for you", icon: "dice.fill")
-                        row(.shuffle, title: "Shuffle", blurb: "A new theme on every slide", icon: "shuffle")
-                        ForEach(WrappedStyle.allCases) { s in row(.fixed(s), title: s.title, blurb: s.blurb, icon: nil) }
-                    }
-                    .padding(8)
+            .appear(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Every theme as a live preview, in a panel that slides up over the intro.
+private struct ThemePanel: View {
+    let choice: ThemeChoice
+    let current: WrappedStyle
+    let pick: (ThemeChoice) -> Void
+    let close: () -> Void
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Color.black.opacity(0.45).ignoresSafeArea()
+                .onTapGesture(perform: close)
+            VStack(spacing: 14) {
+                Capsule().fill(.white.opacity(0.35)).frame(width: 40, height: 5)
+                HStack {
+                    Text("Theme").font(.title2.weight(.bold))
+                    Spacer()
+                    Button("Done", action: close).font(.headline)
                 }
-                .frame(maxHeight: 300)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 14) {
+                        tile(.random, title: "Random", blurb: "One theme, picked for you") {
+                            special(icon: "dice.fill", colors: ["#F472B6", "#60A5FA", "#FACC15"])
+                        }
+                        tile(.shuffle, title: "Shuffle", blurb: "A new theme every slide") {
+                            special(icon: "shuffle", colors: ["#34D399", "#A78BFA", "#FB923C"])
+                        }
+                        ForEach(WrappedStyle.allCases) { s in
+                            tile(.fixed(s), title: s.title, blurb: s.blurb) {
+                                WrappedStyleBackground(look: WrappedLook(style: s, palette: s.variations[0]), layout: 3, still: choice != .fixed(s))
+                            }
+                        }
+                    }
+                    .padding(.bottom, 12)
+                }
+                .scrollIndicators(.hidden)
             }
+            .padding(.horizontal, 18).padding(.top, 10)
+            .frame(maxWidth: .infinity)
+            .frame(height: UIScreen.main.bounds.height * 0.78)
+            .background(Color(hex: "#141417"), in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
+            .foregroundStyle(.white)
+            .environment(\.colorScheme, .dark)
+        }
+        .ignoresSafeArea(edges: .bottom)
+    }
+
+    private func special(icon: String, colors: [String]) -> some View {
+        ZStack {
+            LinearGradient(colors: colors.map { Color(hex: $0) }, startPoint: .topLeading, endPoint: .bottomTrailing)
+            Image(systemName: icon).font(.system(size: 30, weight: .bold)).foregroundStyle(.white)
         }
     }
 
-    private func row(_ c: ThemeChoice, title: String, blurb: String, icon: String?) -> some View {
+    private func tile<P: View>(_ c: ThemeChoice, title: String, blurb: String, @ViewBuilder preview: () -> P) -> some View {
         let selected = c == choice
         return Button {
             pick(c)
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { open = false }
+            close()
         } label: {
-            HStack(spacing: 12) {
-                SwiftUI.Group {
-                    if case .fixed(let s) = c {
-                        WrappedStyleBackground(look: WrappedLook(style: s, palette: s.variations[0]), still: !selected)
-                    } else {
-                        ZStack {
-                            LinearGradient(colors: [Color(hex: "#F472B6"), Color(hex: "#60A5FA"), Color(hex: "#FACC15")], startPoint: .topLeading, endPoint: .bottomTrailing)
-                            Image(systemName: icon ?? "shuffle").font(.headline).foregroundStyle(.white)
+            VStack(alignment: .leading, spacing: 7) {
+                preview()
+                    .frame(height: 118)
+                    .frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(selected ? Color.white : Color.white.opacity(0.12), lineWidth: selected ? 3 : 1)
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if selected {
+                            Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(.white, .black.opacity(0.5)).padding(8)
                         }
                     }
-                }
-                .frame(width: 44, height: 44)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).wFont(.headline)
-                    Text(blurb).wFont(.caption).opacity(0.7).lineLimit(1)
-                }
-                Spacer()
-                if selected { Image(systemName: "checkmark").font(.headline) }
+                Text(title).font(.headline).lineLimit(1)
+                Text(blurb).font(.caption).foregroundStyle(.white.opacity(0.65)).lineLimit(2, reservesSpace: true)
             }
-            .padding(6)
-            .background(selected ? AnyShapeStyle(w.palette.ink.opacity(0.14)) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -1084,7 +1273,7 @@ private struct QuizSlide: View {
                 .appear(0.35 + Double(i) * 0.1)
             }
             if let picked {
-                Text(picked == data.topSongs.first?.songID ? "Nailed it. You know yourself." : "Not quite! Tap to see the full list.")
+                Text(picked == data.topSongs.first?.songID ? "Right, it was this one." : "Not this one. The answer's next.")
                     .wFont(.headline).transition(.opacity)
             }
             Spacer()
@@ -1106,16 +1295,19 @@ private struct TopArtistSlide: View {
     let data: WrappedData
     let receipt: (StatsStore.ArtistStat) -> Void
     @State private var spin = false
+    @Environment(\.wrapped) private var w
     var body: some View {
         VStack(spacing: 18) {
             Spacer()
             Kicker(text: "Your top artist").appear(0.1)
             if let a = data.topArtists.first {
-                a.artist.picture(210)
-                    .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
-                    .rotationEffect(.degrees(spin ? 0 : -8))
-                    .scaleEffect(spin ? 1 : 0.6)
-                    .onAppear { withAnimation(.spring(response: 0.8, dampingFraction: 0.6).delay(0.2)) { spin = true } }
+                if w.style != .vinyl {
+                    a.artist.picture(210)
+                        .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
+                        .rotationEffect(.degrees(spin ? 0 : -8))
+                        .scaleEffect(spin ? 1 : 0.6)
+                        .onAppear { withAnimation(.spring(response: 0.8, dampingFraction: 0.6).delay(0.2)) { spin = true } }
+                }
                 Big(text: a.artist.name).multilineTextAlignment(.center).appear(0.5)
                 Text("\(Fmt.listening(a.seconds)) together · \(Fmt.plural(a.plays, "play"))").wFont(.title3).appear(0.7)
                 if data.total > 0 {
@@ -1132,7 +1324,7 @@ private struct TopArtistSlide: View {
 }
 
 /// The little receipt icon in the corner: opens a Listening Receipt.
-private struct ReceiptButton: View {
+struct ReceiptButton: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
@@ -1275,7 +1467,7 @@ private struct ClockSlide: View {
                 }
             }
             .frame(width: 300, height: 300)
-            Big(text: "You live for \(peakLabel).", size: 32).multilineTextAlignment(.center).appear(0.8)
+            Big(text: "Mostly \(peakLabel).", size: 32).multilineTextAlignment(.center).appear(0.8)
             Spacer()
         }
         .frame(maxWidth: .infinity)
@@ -1316,7 +1508,7 @@ private struct StreakSlide: View {
             Kicker(text: "Longest streak").appear(0.1)
             Big(text: "\(Fmt.plural(data.streak.days, "day")) in a row", size: 48).appear(0.2)
             if let s = data.streak.start {
-                Text("Starting \(Fmt.day(s)). Not a single day without music.").wFont(.title3).appear(0.4)
+                Text("From \(Fmt.day(s)), music every single day.").wFont(.title3).appear(0.4)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(22), spacing: 6), count: 10), alignment: .leading, spacing: 6) {
                 ForEach(0..<min(data.streak.days, 60), id: \.self) { i in
@@ -1391,17 +1583,20 @@ private struct FactSlide: View {
     let fact: StatsStore.SongFact?
     let big: (StatsStore.SongFact) -> String
     let line: (StatsStore.SongFact) -> String
+    @Environment(\.wrapped) private var w
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Spacer()
             Kicker(text: kicker).appear(0.1)
             if let f = fact {
-                Artwork(url: f.artworkURL, local: Paths.songArtwork(f.songID), size: 200, seed: f.songID)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .shadow(color: .black.opacity(0.3), radius: 20, y: 10)
-                    .rotationEffect(.degrees(-3))
-                    .appear(0.3)
+                if w.style != .vinyl {
+                    Artwork(url: f.artworkURL, local: Paths.songArtwork(f.songID), size: 200, seed: f.songID)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .shadow(color: .black.opacity(0.3), radius: 20, y: 10)
+                        .rotationEffect(.degrees(-3))
+                        .appear(0.3)
+                }
                 Big(text: big(f), size: 40).appear(0.5)
                 Text(line(f)).wFont(.title3).appear(0.8)
             }
@@ -1525,7 +1720,7 @@ private struct CompareSlide: View {
             Spacer()
             Kicker(text: "Compared with \(data.previousName)").appear(0.1)
             Big(text: pct >= 0 ? "+\(pct)%" : "\(pct)%", size: 72).appear(0.3)
-            Text(pct >= 5 ? "More music than before. You're on a roll." : pct <= -5 ? "A little quieter than before. That's okay." : "About the same as before. Steady.")
+            Text(pct >= 5 ? "More music than \(data.previousName)." : pct <= -5 ? "A bit less than \(data.previousName)." : "About the same as \(data.previousName).")
                 .wFont(.title3).appear(0.5)
             VStack(alignment: .leading, spacing: 10) {
                 row("Minutes", now: Int(data.total / 60), before: Int(data.previousTotal / 60))
@@ -1568,7 +1763,7 @@ private struct FrontToBackSlide: View {
                         .appear(0.5 + Double(i) * 0.12)
                 }
             }
-            Text(albums.count == 1 ? "You played \(albums[0].title) all the way through." : "You played these all the way through. Proper album listening.")
+            Text(albums.count == 1 ? "You played \(albums[0].title) all the way through." : "You played these all the way through, start to finish.")
                 .wFont(.title3).appear(1.2)
             Spacer()
             Spacer()
@@ -1591,23 +1786,25 @@ private struct IntroTrackSlide: View {
             Spacer()
             Kicker(text: "Intro track").appear(0.1)
             if let t = data.introTrack {
-                Text("Your first song of \(data.periodName) · \(Fmt.day(t.record.start)), \(t.record.start.formatted(date: .omitted, time: .shortened))")
+                Text("\(Fmt.day(t.record.start)), \(t.record.start.formatted(date: .omitted, time: .shortened))")
                     .wFont(.subheadline, weight: 600).opacity(0.8).appear(0.2)
                 HStack(spacing: 18) {
-                    Artwork(url: t.record.artworkURL, local: Paths.songArtwork(t.record.songID), size: 118, seed: t.record.songID)
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .shadow(color: .black.opacity(0.4), radius: 24, y: 14)
-                        .scaleEffect(pulse ? 1.03 : 1)
+                    if w.style != .vinyl {
+                        Artwork(url: t.record.artworkURL, local: Paths.songArtwork(t.record.songID), size: 118, seed: t.record.songID)
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .shadow(color: .black.opacity(0.4), radius: 24, y: 14)
+                            .scaleEffect(pulse ? 1.03 : 1)
+                    }
                     VStack(alignment: .leading, spacing: 6) {
                         Big(text: t.record.title, size: 40)
                         Text(t.record.artist.name).wFont(.title3).opacity(0.8)
                     }
                 }
                 .appear(0.35)
-                Text(t.again > 0 ? "The year started here." : "It all started here.")
+                Text("The first song you played \(data.periodName).")
                     .wFont(.title2).appear(0.7)
                 if t.again > 0 {
-                    Text("And you came back to it \(Fmt.plural(t.again, "more time")).").wFont(.title3).opacity(0.7).appear(0.9)
+                    Text("You came back to it \(Fmt.plural(t.again, "more time")).").wFont(.title3).opacity(0.7).appear(0.9)
                 }
             }
             Spacer()
@@ -1689,70 +1886,21 @@ private struct SoundStatusSlide: View {
             Kicker(text: "Your sound status").appear(0.1)
             if let st = data.soundStatus {
                 Big(text: st.kind.rawValue, size: 58).appear(0.25)
-                Text(st.blurb).wFont(.title3).appear(0.45)
+                Text(st.blurb).wFont(.title3).fixedSize(horizontal: false, vertical: true).appear(0.45)
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(Array(st.reasons.enumerated()), id: \.offset) { i, r in
                         HStack(alignment: .firstTextBaseline, spacing: 14) {
-                            Text(r.0).wDisplay(26).lineLimit(1).minimumScaleFactor(0.6).frame(minWidth: 70, alignment: .leading)
-                            Text(r.1).wFont(.subheadline).opacity(0.85)
+                            Text(r.0).wDisplay(26).lineLimit(1).minimumScaleFactor(0.5).frame(width: 92, alignment: .leading)
+                            Text(r.1).wFont(.subheadline).opacity(0.85).fixedSize(horizontal: false, vertical: true)
                         }
                         .appear(0.7 + Double(i) * 0.15)
                     }
                 }
                 .padding(.top, 6)
-                // All six, yours lit up.
-                FlowRow(items: WrappedData.SoundStatus.Kind.allCases.map(\.rawValue), selected: st.kind.rawValue)
-                    .padding(.top, 10)
-                    .appear(1.3)
             }
             Spacer()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// Little pills that wrap onto more lines.
-private struct FlowRow: View {
-    let items: [String]
-    let selected: String
-    @Environment(\.wrapped) private var w
-
-    var body: some View {
-        WrapLayout(spacing: 8) {
-            ForEach(items, id: \.self) { item in
-                Text(item).wFont(.subheadline, weight: 700)
-                    .padding(.horizontal, 13).padding(.vertical, 8)
-                    .background(item == selected ? AnyShapeStyle(w.palette.ink) : AnyShapeStyle(.clear), in: Capsule())
-                    .overlay(Capsule().stroke(.tertiary, lineWidth: item == selected ? 0 : 1.2))
-                    .foregroundStyle(item == selected ? w.palette.bg : w.palette.ink.opacity(0.7))
-            }
-        }
-    }
-}
-
-/// A simple wrapping row layout.
-private struct WrapLayout: Layout {
-    var spacing: CGFloat = 8
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? 360
-        var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0
-        for v in subviews {
-            let s = v.sizeThatFits(.unspecified)
-            if x + s.width > width && x > 0 { x = 0; y += rowH + spacing; rowH = 0 }
-            x += s.width + spacing
-            rowH = max(rowH, s.height)
-        }
-        return CGSize(width: width, height: y + rowH)
-    }
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX, y = bounds.minY, rowH: CGFloat = 0
-        for v in subviews {
-            let s = v.sizeThatFits(.unspecified)
-            if x + s.width > bounds.maxX && x > bounds.minX { x = bounds.minX; y += rowH + spacing; rowH = 0 }
-            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
-            x += s.width + spacing
-            rowH = max(rowH, s.height)
-        }
     }
 }
 
@@ -1767,7 +1915,7 @@ private struct PlaceSlide: View {
             if let p = data.place {
                 Text("YOUR LISTENING PLACE").font(.system(size: 13, weight: .heavy)).tracking(2).foregroundStyle(Color(hex: "#7DD3FC")).appear(0.3)
                 Text(p.place.title).font(.system(size: 36, weight: .black)).lineLimit(3).minimumScaleFactor(0.6).appear(0.45)
-                Text(p.place.line + " This is where your music sounded like it was playing.").font(.system(size: 17)).opacity(0.85).appear(0.6)
+                Text(p.place.line).font(.system(size: 17)).opacity(0.85).appear(0.6)
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(Array(p.songs.enumerated()), id: \.element.id) { i, s in
                         HStack(spacing: 12) {

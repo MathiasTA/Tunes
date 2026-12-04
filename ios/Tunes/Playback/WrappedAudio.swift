@@ -22,6 +22,9 @@ final class WrappedAudio {
         return exp(-x * 5)
     }
 
+    /// True while a song is actually playing (not paused, not finished).
+    var isPlaying: Bool { players.last?.isPlaying ?? false }
+
     var muted = false {
         didSet { players.last?.setVolume(muted ? 0 : 1, fadeDuration: 0.3) }
     }
