@@ -91,7 +91,14 @@ final class AudioEngine {
         current.overlapIn = 0
         current.overlapOut = 0
         startEngineIfNeeded()
-        if play { current.node.play() } else { current.pausedPosition = current.segmentStart }
+        if play {
+            current.node.play()
+        } else {
+            current.pausedPosition = current.segmentStart
+            // Loaded but not playing: don't leave the engine running silence, or iOS (and the lock screen)
+            // keeps treating Tunes as playing, e.g. after headphones disconnect.
+            engine.pause()
+        }
         applyVolumes()
     }
 

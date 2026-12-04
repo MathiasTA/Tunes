@@ -21,7 +21,7 @@ enum ThemeEffect: Equatable {
     case streak(level: Int)
 }
 
-/// Draws a theme's effect, about 30 times a second. Holds still when Animations or Reduce Motion is off,
+/// Draws a theme's effect, up to 60 times a second (30 in Low Power Mode). Holds still when Animations or Reduce Motion is off,
 /// and in the small previews in Appearance.
 struct EffectLayer: View {
     let palette: ThemePalette
@@ -30,7 +30,9 @@ struct EffectLayer: View {
 
     var body: some View {
         let moving = !still && !reduceMotion && AppModel.shared.prefs.data.animations
-        TimelineView(.animation(minimumInterval: 1 / 24, paused: !moving)) { ctx in
+        // Smooth (up to 60 a second, drawn off the main thread so taps stay quick); 30 in Low Power Mode.
+        let fps: Double = ProcessInfo.processInfo.isLowPowerModeEnabled ? 30 : 60
+        TimelineView(.animation(minimumInterval: 1 / fps, paused: !moving)) { ctx in
             let t = moving ? ctx.date.timeIntervalSinceReferenceDate : 1000
             let pulse = palette.effect == .pulse ? PulseMeter.shared.frame(at: ctx.date, moving: moving) : PulseFrame()
             Canvas(rendersAsynchronously: true) { gc, size in
@@ -523,9 +525,9 @@ enum EffectPainter {
             let off = Double.random(in: 0...1, using: &rng)
             let sp = Double.random(in: 0.03...0.07, using: &rng)
             let ph = Double.random(in: 0...6.28, using: &rng)
-            let r = Double.random(in: 1.5...3.6, using: &rng)
+            let r = Double.random(in: 1.5...3.6, using: &rng) * max(0.45, detailScale(s))
             let y = frac(off + t * sp) * (s.height + 20) - 10
-            let x = bx + sin(t * 0.6 + ph) * 14
+            let x = bx + sin(t * 0.6 + ph) * 14 * detailScale(s)
             gc.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), with: .color(.white.opacity(0.75)))
         }
     }
@@ -740,31 +742,40 @@ enum EffectPainter {
             let by = y(bx) + 5
             let c = cs[i % cs.count]
             let on = 0.55 + 0.45 * sin(t * 1.6 + Double(i) * 1.3)
-            gc.fill(Path(ellipseIn: CGRect(x: bx - 12, y: by - 12, width: 24, height: 24)),
-                    with: .radialGradient(Gradient(colors: [c.opacity(0.45 * on), .clear]), center: CGPoint(x: bx, y: by), startRadius: 0, endRadius: 12))
+            let gk = max(0.4, detailScale(s))
+            gc.fill(Path(ellipseIn: CGRect(x: bx - 12 * gk, y: by - 12 * gk, width: 24 * gk, height: 24 * gk)),
+                    with: .radialGradient(Gradient(colors: [c.opacity(0.45 * on), .clear]), center: CGPoint(x: bx, y: by), startRadius: 0, endRadius: 12 * gk))
             gc.fill(Path(ellipseIn: CGRect(x: bx - 2.5, y: by - 3.5, width: 5, height: 7)), with: .color(c.opacity(0.5 + 0.5 * on)))
         }
     }
 
     /// A row of candles at the bottom; `lit` of them burn (Advent lights one more each Sunday).
+    /// How big details should be for this canvas: 1 on a phone screen, smaller in the little theme tiles.
+    static func detailScale(_ s: CGSize) -> Double {
+        max(0.22, min(1, min(s.width / 360, s.height / 520)))
+    }
+
     static func candles(_ gc: inout GraphicsContext, _ s: CGSize, _ t: Double, count: Int, lit: Int) {
-        let w = min(s.width * 0.8, Double(count) * 44)
+        let k = detailScale(s)
+        let w = min(s.width * 0.8, Double(count) * 44 * k)
         let start = (s.width - w) / 2
         let baseY = s.height * 0.95
         for i in 0..<count {
             let x = start + (Double(i) + 0.5) / Double(count) * w
-            let h = count > 4 ? 40.0 : 56.0
-            let body = CGRect(x: x - 7, y: baseY - h, width: 14, height: h)
-            gc.fill(Path(roundedRect: body, cornerRadius: 3), with: .color(Color(hex: "#F5F0E6").opacity(0.75)))
+            let h = (count > 4 ? 40.0 : 56.0) * k
+            let cw = 14 * k
+            let body = CGRect(x: x - cw / 2, y: baseY - h, width: cw, height: h)
+            gc.fill(Path(roundedRect: body, cornerRadius: 3 * k), with: .color(Color(hex: "#F5F0E6").opacity(0.75)))
             guard i < lit else { continue }
             let flick = 1 + 0.12 * sin(t * 9 + Double(i) * 2) * sin(t * 5.3 + Double(i))
-            let fy = baseY - h - 9
-            gc.fill(Path(ellipseIn: CGRect(x: x - 34, y: fy - 34, width: 68, height: 68)),
-                    with: .radialGradient(Gradient(colors: [Color(hex: "#FBBF24").opacity(0.3), .clear]), center: CGPoint(x: x, y: fy), startRadius: 0, endRadius: 34))
+            let fy = baseY - h - 9 * k
+            let g = 34 * k
+            gc.fill(Path(ellipseIn: CGRect(x: x - g, y: fy - g, width: g * 2, height: g * 2)),
+                    with: .radialGradient(Gradient(colors: [Color(hex: "#FBBF24").opacity(0.3), .clear]), center: CGPoint(x: x, y: fy), startRadius: 0, endRadius: g))
             var flame = Path()
-            flame.move(to: CGPoint(x: x, y: fy - 10 * flick))
-            flame.addQuadCurve(to: CGPoint(x: x, y: fy + 6), control: CGPoint(x: x + 7, y: fy + 2))
-            flame.addQuadCurve(to: CGPoint(x: x, y: fy - 10 * flick), control: CGPoint(x: x - 7, y: fy + 2))
+            flame.move(to: CGPoint(x: x, y: fy - 10 * k * flick))
+            flame.addQuadCurve(to: CGPoint(x: x, y: fy + 6 * k), control: CGPoint(x: x + 7 * k, y: fy + 2 * k))
+            flame.addQuadCurve(to: CGPoint(x: x, y: fy - 10 * k * flick), control: CGPoint(x: x - 7 * k, y: fy + 2 * k))
             gc.fill(flame, with: .color(Color(hex: "#FDE68A").opacity(0.95)))
         }
     }
@@ -775,7 +786,7 @@ enum EffectPainter {
             let bx = Double.random(in: 0.05...0.95, using: &rng)
             let sp = Double.random(in: 0.015...0.03, using: &rng)
             let off = Double.random(in: 0...1, using: &rng)
-            let r = Double.random(in: 16...26, using: &rng)
+            let r = Double.random(in: 16...26, using: &rng) * max(0.35, detailScale(s))
             let ph = Double.random(in: 0...6.28, using: &rng)
             let y = s.height * (1.15 - frac(off + t * sp) * 1.4)
             let x = (bx + 0.03 * sin(t * 0.6 + ph)) * s.width

@@ -23,9 +23,20 @@ jobs:
 
       - name: Generate Xcode project
         working-directory: ios
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
           brew install xcodegen
           xcodegen
+
+      # Swift packages (YouTubeKit…) are kept between builds instead of downloaded every time.
+      - name: Reuse Swift packages
+        uses: actions/cache@v4
+        with:
+          path: ios/SourcePackages
+          key: spm-${{ hashFiles('ios/project.yml') }}
+          restore-keys: spm-
 
       - name: Build (unsigned)
         working-directory: ios
@@ -38,6 +49,7 @@ jobs:
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
+            -clonedSourcePackagesDirPath SourcePackages \
             -skipPackagePluginValidation \
             -skipMacroValidation \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} \
@@ -59,9 +71,10 @@ jobs:
           cp -R ios/build/Build/Products/Release-iphoneos/Tunes.app Payload/
           zip -qry Tunes.ipa Payload
 
-      # Only main publishes a release; the dev branch is just a test build.
+      # main publishes a release. A dev build publishes too when its commit message says [release],
+      # so a tested build goes out without building it a second time.
       - name: Publish release
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || contains(github.event.head_commit.message, '[release]')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}

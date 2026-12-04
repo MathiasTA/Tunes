@@ -1967,6 +1967,9 @@ private struct LyricGame: View {
     @State private var over = false
     /// The lifeline: once a daily; in endless runs it comes back 5 guesses after using it.
     @State private var charge = LifelineCharge()
+    /// After an answer, while the clip plays: a Next button skips the wait.
+    @State private var waiting = false
+    @State private var skip = false
     /// Free play (and a daily you chose to keep going) runs until the first wrong answer.
     @State private var continued = false
     @State private var inRow = 0
@@ -2044,10 +2047,25 @@ private struct LyricGame: View {
                     .disabled(picked[q.id] != nil || over || io.readOnly)
                 }
             }
-            if picked[q.id] != nil, q.time != nil {
-                Button { _ = LyricMoment.hear(q.song, time: q.time, end: q.end, last: false) } label: {
-                    Label("Hear it again", systemImage: "speaker.wave.2.fill").font(.subheadline.weight(.bold))
+            if picked[q.id] != nil, q.time != nil || waiting {
+                HStack(spacing: 22) {
+                    if q.time != nil {
+                        Button { _ = LyricMoment.hear(q.song, time: q.time, end: q.end, last: false) } label: {
+                            Label("Hear it again", systemImage: "speaker.wave.2.fill").font(.subheadline.weight(.bold))
+                        }
+                    }
+                    // Move on without waiting for the clip to finish.
+                    if waiting {
+                        Button { skip = true } label: {
+                            Label(over ? "See result" : "Next", systemImage: "forward.fill").font(.subheadline.weight(.bold))
+                                .padding(.horizontal, 16).frame(height: 38)
+                                .background(.white.opacity(0.16), in: Capsule())
+                        }
+                        .buttonStyle(PressStyle())
+                        .transition(.opacity)
+                    }
                 }
+                .animation(.easeOut(duration: 0.2), value: waiting)
             } else {
                 LifelineButton(title: "Ask the Audience", icon: "person.3.fill",
                                used: !charge.ready(answered: picked.count, endless: endless) || audienceFor == q.id || over || io.readOnly || picked[q.id] != nil,
@@ -2239,7 +2257,13 @@ private struct LyricGame: View {
         if endless && !last && qid + 3 >= questions.count { Task { await loadMore() } }
         let wait = LyricMoment.hear(q.song, time: q.time, end: q.end, last: last)
         Task {
-            try? await Task.sleep(for: .seconds(wait))
+            // Wait for the clip, unless you tap Next.
+            waiting = true
+            skip = false
+            let until = Date.now.addingTimeInterval(wait)
+            while Date.now < until && !skip { try? await Task.sleep(for: .milliseconds(100)) }
+            waiting = false
+            skip = false
             if !last {
                 GameAudio.shared.fadeOut(0.8)
                 try? await Task.sleep(for: .seconds(0.8))
@@ -2702,6 +2726,9 @@ private struct LyricLineGame: View {
     @State private var over = false
     /// The 50:50: once a daily; in endless runs it comes back 5 guesses after using it.
     @State private var charge = LifelineCharge()
+    /// After an answer, while the clip plays: a Next button skips the wait.
+    @State private var waiting = false
+    @State private var skip = false
     /// Free play (and a daily you chose to keep going) runs until the first wrong answer.
     @State private var continued = false
     @State private var inRow = 0
@@ -2764,10 +2791,25 @@ private struct LyricLineGame: View {
             VStack(spacing: 8) {
                 ForEach(q.choices) { c in choice(c, q) }
             }
-            if picked[q.id] != nil, q.time != nil {
-                Button { _ = LyricMoment.hear(q.song, time: q.time, end: q.end, last: false) } label: {
-                    Label("Hear it again", systemImage: "speaker.wave.2.fill").font(.subheadline.weight(.bold))
+            if picked[q.id] != nil, q.time != nil || waiting {
+                HStack(spacing: 22) {
+                    if q.time != nil {
+                        Button { _ = LyricMoment.hear(q.song, time: q.time, end: q.end, last: false) } label: {
+                            Label("Hear it again", systemImage: "speaker.wave.2.fill").font(.subheadline.weight(.bold))
+                        }
+                    }
+                    // Move on without waiting for the clip to finish.
+                    if waiting {
+                        Button { skip = true } label: {
+                            Label(over ? "See result" : "Next", systemImage: "forward.fill").font(.subheadline.weight(.bold))
+                                .padding(.horizontal, 16).frame(height: 38)
+                                .background(.white.opacity(0.16), in: Capsule())
+                        }
+                        .buttonStyle(PressStyle())
+                        .transition(.opacity)
+                    }
                 }
+                .animation(.easeOut(duration: 0.2), value: waiting)
             } else {
                 LifelineButton(title: "50:50", icon: "circle.lefthalf.filled",
                                used: !charge.ready(answered: picked.count, endless: endless) || removed[q.id] != nil || over || io.readOnly || picked[q.id] != nil,
@@ -2880,7 +2922,13 @@ private struct LyricLineGame: View {
         if endless && !last && qid + 3 >= questions.count { Task { await loadMore() } }
         let wait = LyricMoment.hear(q.song, time: q.time, end: q.end, last: last)
         Task {
-            try? await Task.sleep(for: .seconds(wait))
+            // Wait for the clip, unless you tap Next.
+            waiting = true
+            skip = false
+            let until = Date.now.addingTimeInterval(wait)
+            while Date.now < until && !skip { try? await Task.sleep(for: .milliseconds(100)) }
+            waiting = false
+            skip = false
             if !last {
                 GameAudio.shared.fadeOut(0.8)
                 try? await Task.sleep(for: .seconds(0.8))
