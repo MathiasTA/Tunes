@@ -325,7 +325,7 @@ struct Playlist: Codable, Hashable, Identifiable {
 // MARK: - Stats
 
 struct PlayRecord: Codable, Identifiable, Hashable {
-    enum Origin: String, Codable { case tunes, spotify }
+    enum Origin: String, Codable { case tunes, spotify, lastfm, listenbrainz }
 
     let id: UUID
     var songID: Int

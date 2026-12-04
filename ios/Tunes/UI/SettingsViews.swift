@@ -855,13 +855,7 @@ struct ConnectionsView: View {
     var body: some View {
         @Bindable var prefs = app.prefs
         Form {
-            Section {
-                comingLater("Discord", "gamecontroller.fill", "Show what you're listening to on your Discord profile.")
-                comingLater("Last.fm", "dot.radiowaves.left.and.right", "Scrobble your plays to Last.fm.")
-            } header: { Text("Sharing") } footer: {
-                Text("These need a sign-in that isn't in this version yet. Private listening in your profile will control them once they arrive.")
-            }
-.themedRow()
+            ScrobbleSettings()
             Section {
                 SecureField("Ticketmaster API key", text: $key)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -884,17 +878,6 @@ struct ConnectionsView: View {
         .onAppear { key = app.prefs.data.ticketmasterKey }
     }
 
-    private func comingLater(_ name: String, _ icon: String, _ detail: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).frame(width: 30)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name)
-                Text(detail).font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
-            Text("Coming later").font(.caption.bold()).foregroundStyle(.secondary)
-        }
-    }
 }
 
 // MARK: - Customize Home
@@ -1291,5 +1274,142 @@ struct DiceSourceMenu: View {
         case .playlist: return "Playlist · \(d.dicePlaylistID.flatMap { app.playlists.playlist($0)?.name } ?? "pick one")"
         default: return d.diceSource.label
         }
+    }
+}
+
+
+// MARK: - Last.fm & ListenBrainz
+
+/// Connect Last.fm and ListenBrainz: your Tunes plays get logged there ("scrobbled"), and your history there can come into your stats.
+struct ScrobbleSettings: View {
+    @Environment(AppModel.self) private var app
+    @State private var key = ""
+    @State private var secret = ""
+    @State private var user = ""
+    @State private var password = ""
+    @State private var token = ""
+    @State private var busy: String?
+    @State private var error: String?
+    private var scrobbler: Scrobbler { .shared }
+
+    var body: some View {
+        Group { content }
+            .onAppear { key = app.prefs.data.lastfmKey; secret = app.prefs.data.lastfmSecret }
+    }
+
+    @ViewBuilder private var content: some View {
+        @Bindable var prefs = app.prefs
+        Section {
+            if scrobbler.lastfmReady {
+                LabeledContent("Connected as", value: prefs.data.lastfmUser)
+                Toggle("Scrobble to Last.fm", isOn: $prefs.data.lastfmOn)
+                importButton("Import Last.fm history", origin: .lastfm) { try await Scrobbler.shared.lastfmHistory { _, _ in } }
+                Button("Sign out", role: .destructive) { scrobbler.lastfmSignOut() }
+            } else {
+                SecureField("API key", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
+                SecureField("Shared secret", text: $secret).textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("Last.fm username", text: $user).textInputAutocapitalization(.never).autocorrectionDisabled()
+                SecureField("Password", text: $password)
+                Button {
+                    Task { await signInLastfm() }
+                } label: {
+                    HStack { Text("Sign in"); if busy == "lastfm" { Spacer(); ProgressView() } }
+                }
+                .disabled(key.isEmpty || secret.isEmpty || user.isEmpty || password.isEmpty || busy != nil)
+            }
+        } header: { Text("Last.fm") } footer: {
+            Text(scrobbler.lastfmReady
+                 ? "Songs count once you've heard half of them or 4 minutes. Nothing is sent during Private listening."
+                 : "Create a free API key at last.fm/api (any app name, no callback). Your password is used once to sign in and is never stored.")
+        }
+.themedRow()
+
+        Section {
+            if scrobbler.listenBrainzReady {
+                LabeledContent("Connected as", value: prefs.data.listenBrainzUser)
+                Toggle("Send listens to ListenBrainz", isOn: $prefs.data.listenBrainzOn)
+                importButton("Import ListenBrainz history", origin: .listenbrainz) { try await Scrobbler.shared.listenBrainzHistory { _, _ in } }
+                Button("Disconnect", role: .destructive) { scrobbler.listenBrainzDisconnect() }
+            } else {
+                SecureField("User token", text: $token).textInputAutocapitalization(.never).autocorrectionDisabled()
+                Button {
+                    Task { await connectListenBrainz() }
+                } label: {
+                    HStack { Text("Connect"); if busy == "lb" { Spacer(); ProgressView() } }
+                }
+                .disabled(token.isEmpty || busy != nil)
+            }
+        } header: { Text("ListenBrainz") } footer: {
+            Text(scrobbler.listenBrainzReady
+                 ? "Your listens show on your ListenBrainz profile. Nothing is sent during Private listening."
+                 : "Find your user token at listenbrainz.org → Settings.")
+        }
+.themedRow()
+
+        if let error {
+            Section { Text(error).font(.footnote).foregroundStyle(.red) }
+.themedRow()
+        }
+        if scrobbler.lastfmReady || scrobbler.listenBrainzReady {
+            Section {
+                if !scrobbler.queue.isEmpty {
+                    HStack {
+                        Text("\(Fmt.plural(scrobbler.queue.count, "play")) waiting to be sent")
+                        Spacer()
+                        Button("Send now") { scrobbler.send() }
+                    }
+                }
+                if let last = scrobbler.lastSent { LabeledContent("Last sent", value: last.formatted(.relative(presentation: .named))) }
+                if let e = scrobbler.lastError { Text(e).font(.footnote).foregroundStyle(.orange) }
+                importStatus
+            }
+.themedRow()
+        }
+    }
+
+    @ViewBuilder private var importStatus: some View {
+        switch app.history.phase {
+        case .reading:
+            HStack { ProgressView(); Text("Fetching your history…").font(.caption) }
+            Button("Cancel", role: .destructive) { app.history.cancel() }
+        case .matching(let done, let total):
+            ProgressView(value: Double(done), total: Double(max(total, 1)))
+            Text("Matching songs to real artists… \(done) of \(total)").font(.caption)
+            Button("Cancel", role: .destructive) { app.history.cancel() }
+        case .finished(let plays, let hours, _, let unmatched):
+            Label("Imported \(Fmt.plural(plays, "play")) (\(Int(hours)) hours)", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            if unmatched > 0 { Text("\(Fmt.plural(unmatched, "play")) couldn't be matched and were left out.").font(.caption).foregroundStyle(.secondary) }
+        case .failed(let msg):
+            Text(msg).font(.footnote).foregroundStyle(.red)
+        case .idle:
+            EmptyView()
+        }
+    }
+
+    private func importButton(_ title: String, origin: PlayRecord.Origin, fetch: @escaping @MainActor () async throws -> [HistoryPlay]) -> some View {
+        Button(title) { app.history.start(origin: origin, fetch: fetch) }
+            .disabled(app.history.isRunning)
+    }
+
+    private func signInLastfm() async {
+        busy = "lastfm"; error = nil
+        defer { busy = nil }
+        app.prefs.data.lastfmKey = key.trimmingCharacters(in: .whitespaces)
+        app.prefs.data.lastfmSecret = secret.trimmingCharacters(in: .whitespaces)
+        do {
+            try await scrobbler.lastfmSignIn(user: user.trimmingCharacters(in: .whitespaces), password: password)
+            password = ""
+            app.show("Connected to Last.fm")
+        } catch { self.error = "Last.fm: \(error.localizedDescription)" }
+    }
+
+    private func connectListenBrainz() async {
+        busy = "lb"; error = nil
+        defer { busy = nil }
+        do {
+            try await scrobbler.listenBrainzConnect(token: token.trimmingCharacters(in: .whitespaces))
+            token = ""
+            app.show("Connected to ListenBrainz")
+        } catch { self.error = error.localizedDescription }
     }
 }

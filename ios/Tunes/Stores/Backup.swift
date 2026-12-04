@@ -217,6 +217,22 @@ final class HistoryImporter {
         task = Task { await run(files) }
     }
 
+    /// Imports history fetched from a service (Last.fm, ListenBrainz).
+    func start(origin: PlayRecord.Origin, fetch: @escaping @MainActor () async throws -> [HistoryPlay]) {
+        guard !isRunning else { return }
+        phase = .reading
+        task = Task {
+            do {
+                let plays = try await fetch()
+                guard !plays.isEmpty else { phase = .failed("No listening history found there."); return }
+                await importPlays(plays, origin: origin)
+            } catch is CancellationError {
+            } catch {
+                phase = .failed(error.localizedDescription)
+            }
+        }
+    }
+
     func cancel() {
         task?.cancel()
         phase = .idle
@@ -234,6 +250,10 @@ final class HistoryImporter {
             phase = .failed("No listening history found. Pick the .json files from Spotify's export (open the .zip in Files first).")
             return
         }
+        await importPlays(plays, origin: .spotify)
+    }
+
+    private func importPlays(_ plays: [HistoryPlay], origin: PlayRecord.Origin) async {
         // Match each distinct song once.
         struct Key: Hashable { let t: String; let a: String }
         var unique: [Key: (String, String)] = [:]
@@ -256,18 +276,29 @@ final class HistoryImporter {
             done += 1
             if done % 5 == 0 || done == total { phase = .matching(done: done, total: total) }
         }
-        // Skip plays already imported before (same song + start time).
-        let existing = Set(AppModel.shared.stats.records.filter { $0.origin == .spotify }.map { "\($0.songID)-\(Int($0.start.timeIntervalSince1970))" })
+        // Skip plays already in your stats: the same song starting within a few minutes, whichever app it came from
+        // (a Spotify play that was also scrobbled, or a Tunes play sent to Last.fm, only counts once).
+        var starts: [Int: [TimeInterval]] = [:]
+        for r in AppModel.shared.stats.records { starts[r.songID, default: []].append(r.start.timeIntervalSince1970) }
+        for k in starts.keys { starts[k]?.sort() }
+        func known(_ id: Int, _ t: TimeInterval) -> Bool {
+            guard let list = starts[id], !list.isEmpty else { return false }
+            var lo = 0, hi = list.count
+            while lo < hi { let m = (lo + hi) / 2; if list[m] < t { lo = m + 1 } else { hi = m } }
+            for j in [lo - 1, lo] where list.indices.contains(j) { if abs(list[j] - t) < 300 { return true } }
+            return false
+        }
         var records: [PlayRecord] = []
         var unmatched = 0
         for p in plays {
             guard let song = matched[Key(t: p.title.lowercased(), a: p.artist.lowercased())] else { unmatched += 1; continue }
-            let key = "\(song.id)-\(Int(p.start.timeIntervalSince1970))"
-            if existing.contains(key) { continue }
+            if known(song.id, p.start.timeIntervalSince1970) { continue }
+            // Scrobbles don't say how long you listened: count the song's length.
+            let seconds = p.seconds > 0 ? p.seconds : (song.duration > 0 ? song.duration : 180)
             records.append(PlayRecord(songID: song.id, title: song.title, artist: song.artist, others: song.featured,
                                       artworkURL: song.artworkURL, genre: song.album?.genre,
                                       releaseYear: song.album?.year.flatMap { Int($0) }, start: p.start,
-                                      seconds: p.seconds, origin: .spotify))
+                                      seconds: seconds, origin: origin))
         }
         AppModel.shared.stats.addImported(records)
         let hours = records.reduce(0) { $0 + $1.seconds } / 3600

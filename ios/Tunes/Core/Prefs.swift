@@ -326,6 +326,16 @@ struct PrefsData: Codable, Equatable {
 
     // Connections
     var ticketmasterKey = ""
+    /// Last.fm: your own API key and secret (from last.fm/api), and the session from signing in. Stored only on this iPhone.
+    var lastfmKey = ""
+    var lastfmSecret = ""
+    var lastfmSession = ""
+    var lastfmUser = ""
+    var lastfmOn = true
+    /// ListenBrainz: your user token (from your ListenBrainz settings).
+    var listenBrainzToken = ""
+    var listenBrainzUser = ""
+    var listenBrainzOn = true
     var concertCity = ConcertCity.all[0]
     var concertRadiusKm = 500
 
@@ -367,6 +377,10 @@ struct PrefsData: Codable, Equatable {
         backupKeep = v(.backupKeep, d.backupKeep)
         backupImages = v(.backupImages, d.backupImages); backupOwnFiles = v(.backupOwnFiles, d.backupOwnFiles)
         lastBackup = try? c.decodeIfPresent(Date.self, forKey: .lastBackup)
+        lastfmKey = v(.lastfmKey, d.lastfmKey); lastfmSecret = v(.lastfmSecret, d.lastfmSecret)
+        lastfmSession = v(.lastfmSession, d.lastfmSession); lastfmUser = v(.lastfmUser, d.lastfmUser); lastfmOn = v(.lastfmOn, d.lastfmOn)
+        listenBrainzToken = v(.listenBrainzToken, d.listenBrainzToken); listenBrainzUser = v(.listenBrainzUser, d.listenBrainzUser)
+        listenBrainzOn = v(.listenBrainzOn, d.listenBrainzOn)
         ticketmasterKey = v(.ticketmasterKey, d.ticketmasterKey); concertCity = v(.concertCity, d.concertCity)
         concertRadiusKm = v(.concertRadiusKm, d.concertRadiusKm)
         // Sections added in later versions show up at the end.

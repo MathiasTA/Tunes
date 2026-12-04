@@ -7,6 +7,20 @@ final class WrappedAudio {
     private var players: [AVAudioPlayer] = []
     private(set) var currentID: Int?
     private var paused = false
+    private var bpm: Double?
+    private var beatOffset: Double = 0
+
+    /// How fast the current song is (1 = 120 bpm), for themes that move with the music.
+    var tempo: Double { bpm.map { min(1.6, max(0.6, $0 / 120)) } ?? 1 }
+
+    /// 0...1, jumping to 1 on each beat of the song playing and fading until the next one.
+    func beatPulse() -> Double {
+        guard let bpm, bpm > 0, let p = players.last, p.isPlaying, !muted else { return 0 }
+        let beat = 60 / bpm
+        let phase = ((p.currentTime - beatOffset) / beat).truncatingRemainder(dividingBy: 1)
+        let x = phase < 0 ? phase + 1 : phase
+        return exp(-x * 5)
+    }
 
     var muted = false {
         didSet { players.last?.setVolume(muted ? 0 : 1, fadeDuration: 0.3) }
@@ -16,6 +30,9 @@ final class WrappedAudio {
         guard let e = entry else { fadeOutAll(); currentID = nil; return }
         guard e.id != currentID else { return }
         currentID = e.id
+        let analysis = AnalysisCache.load(e.id)
+        bpm = analysis?.bpm
+        beatOffset = analysis?.beatOffset ?? 0
         try? AVAudioSession.sharedInstance().setActive(true)
         guard let p = try? AVAudioPlayer(contentsOf: e.fileURL) else { return }
         let end = e.trimEnd ?? p.duration

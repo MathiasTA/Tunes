@@ -111,6 +111,7 @@ final class AppModel {
     }
 
     func onForeground() {
+        Scrobbler.shared.send()
         stats.mergeVersions(library)
         checkBadges(force: true)
         pickSongOfTheDay()

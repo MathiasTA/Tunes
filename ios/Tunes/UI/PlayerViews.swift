@@ -462,6 +462,7 @@ struct QueueView: View {
                             queueRow(s).contentShape(Rectangle()).onTapGesture { p.jumpToContext(offset: i) }
                         }
                     }
+                    .onDelete { p.removeFromContext(at: $0) }
                     .onMove { p.moveContext(from: $0, to: $1) }
                     if p.upcomingContext.isEmpty { Text("Nothing more after this.").font(.footnote).foregroundStyle(.secondary) }
                 } header: { SectionLabel(text: "Next from: \(p.contextName)") }

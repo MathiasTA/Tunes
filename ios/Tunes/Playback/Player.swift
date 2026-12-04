@@ -29,6 +29,9 @@ final class Player {
     var message: String?
 
     @ObservationIgnored private var original: [Int] = []
+    @ObservationIgnored private var scrobbleSong: Song?
+    @ObservationIgnored private var scrobbleStart = Date.now
+    @ObservationIgnored private var scrobbleListened: Double = 0
     @ObservationIgnored private let engine = AudioEngine()
     @ObservationIgnored private let previewPlayer = AVPlayer()
     @ObservationIgnored private var timer: Timer?
@@ -188,6 +191,20 @@ final class Player {
         var up = upcomingContext
         up.move(fromOffsets: from, toOffset: to)
         context = Array(context.prefix(contextIndex + 1)) + up
+        engine.cancelNext()
+    }
+
+    /// Removes songs coming up from the playlist/album (offsets into `upcomingContext`). They're also dropped
+    /// from the unshuffled order, so turning shuffle off doesn't bring them back.
+    func removeFromContext(at offsets: IndexSet) {
+        let wrapped = contextIndex + 1 >= context.count
+        let absolute = offsets.map { wrapped ? $0 : contextIndex + 1 + $0 }.filter { context.indices.contains($0) && $0 != contextIndex }
+        let removedIDs = absolute.map { context[$0] }
+        for i in absolute.sorted(by: >) {
+            context.remove(at: i)
+            if i < contextIndex { contextIndex -= 1 }
+        }
+        for id in removedIDs { if let j = original.firstIndex(of: id) { original.remove(at: j) } }
         engine.cancelNext()
     }
 
@@ -516,9 +533,12 @@ final class Player {
         tickCount += 1
         if engine.promoteIfStarted() { advancedToNext() }
         let pos = engine.currentPosition
-        if let last = lastTickPosition, let id = recordID {
+        if let last = lastTickPosition {
             let delta = pos - last
-            if delta > 0 && delta < 1.5 { AppModel.shared.stats.add(delta, to: id) }
+            if delta > 0 && delta < 1.5 {
+                if let id = recordID { AppModel.shared.stats.add(delta, to: id) }
+                if scrobbleSong != nil { scrobbleListened += delta }
+            }
         }
         lastTickPosition = pos
         position = pos
@@ -562,6 +582,14 @@ final class Player {
     }
 
     private func beginRecord(_ e: LibraryEntry) {
+        // Last.fm / ListenBrainz: "now playing", and what's heard is counted for a scrobble when it ends.
+        if scrobbleSong?.id != e.song.id {
+            finishScrobble()
+            scrobbleSong = e.song
+            scrobbleStart = .now
+            scrobbleListened = 0
+            Scrobbler.shared.nowPlaying(e.song)
+        }
         let prefs = AppModel.shared.prefs
         if prefs.isPrivate && prefs.data.privateSkipsStats { recordID = nil; return }
         recordID = AppModel.shared.stats.startPlay(e)
@@ -570,6 +598,14 @@ final class Player {
     private func finishRecord() {
         if recordID != nil { AppModel.shared.stats.flush() }
         recordID = nil
+        finishScrobble()
+    }
+
+    private func finishScrobble() {
+        guard let s = scrobbleSong else { return }
+        Scrobbler.shared.finished(s, start: scrobbleStart, listened: scrobbleListened)
+        scrobbleSong = nil
+        scrobbleListened = 0
     }
 
     // MARK: Lock screen & control center

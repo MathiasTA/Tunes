@@ -41,9 +41,10 @@ Free. No account. No ads. Everything stays on your phone.
 - Your charts: a personal weekly top 20 and a rank race of your favorite songs
 - Weekly and monthly recaps, song of the day, and "on this day" memories
 - Daily music games built from your own library, like Tunedle, Connections, Earworm, Song Blitz, Lyric Line and Song Detective, with lifelines, streaks and badges
-- An animated Wrapped, with music playing along and a quiz on your #1 song
+- An animated Wrapped in 15 themes, with music playing along, guess-first quizzes, listening receipts, your sound status and listening place
 - A shareable Wrapped card you can design yourself
-- Import your Spotify history, so your stats go back years
+- Import your Spotify, Last.fm or ListenBrainz history, so your stats go back years
+- Scrobble to Last.fm and ListenBrainz
 
 **Make it yours**
 - A Home screen you arrange yourself: pick which sections show, in what order, and how each one looks

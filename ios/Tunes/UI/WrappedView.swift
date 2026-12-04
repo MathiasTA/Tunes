@@ -40,6 +40,13 @@ struct WrappedData {
     var albumsDone: [Album] = []
     var firstSong: StatsStore.SongFact?
     var firstDate: Date?
+    // 2026 additions.
+    var introTrack: IntroTrack?
+    var soundStatus: SoundStatus?
+    var place: PlaceResult?
+    var years: [YearRow] = []
+    /// Short periods (a week) get a short Wrapped.
+    var isShort: Bool { range == .week || (records.last?.start ?? .now).timeIntervalSince(records.first?.start ?? .now) < 9 * 86_400 }
 
     var periodName: String {
         if let customName { return customName }
@@ -128,15 +135,28 @@ struct WrappedData {
         } else {
             personality = .init(title: "The All-Rounder", blurb: "A bit of everything, any time of day.", icon: "circle.hexagongrid.fill")
         }
+        introTrack = Self.introTrack(recs)
+        soundStatus = Self.soundStatus(self)
+        place = Self.listeningPlace(self)
+        if range == .all && interval == nil { self.years = Self.years(stats) }
     }
 }
 
 // MARK: - Slides
 
 enum WrappedSlide: Int, CaseIterable, Identifiable {
-    case intro, minutes, whereItBegan, biggestDay, quiz, topArtist, topSongs, journey, obsessed, genres, discoveries, frontToBack, rideOrDie, clock, personality, comeback, timeMachine, streak, compare, skipped, summary
+    case intro, introTrack, guessTime, minutes, whereItBegan, biggestDay, quiz, guessArtist, topArtist, topSongs, journey, obsessed,
+         genres, discoveries, frontToBack, rideOrDie, clock, soundStatus, place, comeback, timeMachine, streak, years, compare, skipped, summary
     var id: Int { rawValue }
-    var duration: Double { self == .topSongs || self == .summary ? 11 : 8 }
+    var duration: Double {
+        switch self {
+        case .topSongs, .summary, .years: 11
+        case .place, .soundStatus: 10
+        default: 8
+        }
+    }
+    /// Slides you answer before they move on.
+    var waitsForAnswer: Bool { self == .quiz || self == .guessTime || self == .guessArtist }
 }
 
 struct WrappedTheme {
@@ -169,59 +189,93 @@ struct WrappedView: View {
     @State private var pressStart: Date?
     @State private var forward = true
     @State private var songFor: [WrappedSlide: Int] = [:]
-    @State private var themeOffset = 0
-    @State private var quizAnswered = false
+    @State private var answered: Set<WrappedSlide> = []
     @State private var showShare = false
     @State private var muted = false
+    /// The theme you picked; nil = Random (a new one each time Wrapped opens).
+    @State private var choice: WrappedStyle?
+    @State private var style: WrappedStyle = WrappedStyle.allCases.randomElement() ?? .classic
+    /// One color variation per slide (mood slides keep their own colors).
+    @State private var palettes: [WPalette] = []
+    @State private var pickerOpen = false
+    @State private var receipt: WrappedData.Receipt?
+    @State private var playingGenre: String?
     /// Set when Wrapped was opened as a recap for a specific week or month.
     @State private var request: AppModel.WrappedRequest?
 
     private var slide: WrappedSlide { slides.indices.contains(index) ? slides[index] : .intro }
-    private var theme: WrappedTheme { WrappedTheme.all[(index + themeOffset) % WrappedTheme.all.count] }
+    private var palette: WPalette { palettes.indices.contains(index) ? palettes[index] : style.variations[0] }
+    private var look: WrappedLook { WrappedLook(style: style, palette: palette) }
+    private var place: ListeningPlace? { slide == .place ? data?.place?.place : nil }
+    private var ink: Color { place != nil ? Color(hex: "#F0F9FF") : palette.ink }
 
     var body: some View {
         ZStack {
-            WrappedBackground(theme: theme, seed: index + themeOffset)
+            WrappedStyleBackground(look: look, place: place)
+                .id("\(index)-\(style.rawValue)")
+                .transition(.opacity)
                 .ignoresSafeArea()
-                .animation(.easeInOut(duration: 0.8), value: index)
+
+            if style == .lava && place == nil {
+                // Lava's frosted glass panel behind the words.
+                RoundedRectangle(cornerRadius: 34, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .overlay(RoundedRectangle(cornerRadius: 34, style: .continuous).stroke(.white.opacity(0.45), lineWidth: 1))
+                    .padding(.horizontal, 14)
+                    .padding(.top, 96)
+                    .padding(.bottom, 26)
+                    .environment(\.colorScheme, .dark)
+                    .opacity(0.85)
+            }
 
             if let data {
                 slideView(data)
-                    .id("\(index)-\(themeOffset)")
+                    .id("\(index)-\(style.rawValue)-slide")
                     .transition(.asymmetric(
                         insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity).combined(with: .scale(scale: 0.96)),
                         removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity)))
-                    .foregroundStyle(theme.ink)
-                    .padding(.top, 70)
+                    .foregroundStyle(ink)
+                    .padding(.top, place == nil && slide != .intro ? style.contentTop : 70)
                     .padding(.horizontal, 26)
-                    .padding(.bottom, 40)
+                    .padding(.bottom, place == nil ? style.contentBottom : 40)
             }
 
             VStack(spacing: 10) {
                 progressBars
                 HStack {
                     Button { muted.toggle(); app.wrappedAudio.muted = muted } label: {
-                        Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill").frame(width: 40, height: 40)
+                        Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill").frame(width: 44, height: 44)
                     }
                     .accessibilityLabel(muted ? "Unmute" : "Mute")
                     Button { remix() } label: {
                         Label("Remix", systemImage: "wand.and.stars").font(.subheadline.weight(.bold)).padding(.horizontal, 10).frame(height: 32)
-                            .background(.white.opacity(0.18), in: Capsule())
+                            .background(.quaternary, in: Capsule())
                     }
                     Spacer()
-                    if paused { Image(systemName: "pause.fill").transition(.scale.combined(with: .opacity)) }
-                    Button { close() } label: { Image(systemName: "xmark").font(.headline).frame(width: 40, height: 40) }
+                    if paused && !pickerOpen { Image(systemName: "pause.fill").transition(.scale.combined(with: .opacity)) }
+                    Button { close() } label: { Image(systemName: "xmark").font(.headline).frame(width: 44, height: 44) }
                         .accessibilityLabel("Close")
                 }
-                .foregroundStyle(theme.ink)
+                .foregroundStyle(ink)
                 Spacer()
             }
             .padding(.horizontal, 12)
             .padding(.top, 8)
+
+            if let receipt {
+                ReceiptOverlay(receipt: receipt) {
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { self.receipt = nil }
+                    setPaused(false)
+                }
+                .transition(.opacity)
+                .zIndex(5)
+            }
         }
+        .environment(\.wrapped, look)
         .contentShape(Rectangle())
         .gesture(pressGesture)
         .animation(.spring(response: 0.55, dampingFraction: 0.86), value: index)
+        .animation(.easeInOut(duration: 0.7), value: style)
         .animation(.easeInOut(duration: 0.25), value: paused)
         .statusBarHidden()
         .onAppear {
@@ -240,6 +294,7 @@ struct WrappedView: View {
         .sheet(isPresented: $showShare, onDismiss: { setPaused(false) }) {
             if let data { ShareCardEditor(data: data).environment(app) }
         }
+        .onChange(of: pickerOpen) { _, open in setPaused(open) }
     }
 
     // MARK: Slide content
@@ -247,18 +302,38 @@ struct WrappedView: View {
     @ViewBuilder
     private func slideView(_ d: WrappedData) -> some View {
         switch slide {
-        case .intro: IntroSlide(data: d, range: range) { r in request = nil; load(r) }
+        case .intro:
+            IntroSlide(data: d, range: range, choice: choice, style: style, pickerOpen: $pickerOpen,
+                       pick: { r in request = nil; load(r) }, pickStyle: { setStyle($0) })
+        case .introTrack: IntroTrackSlide(data: d)
+        case .guessTime:
+            let hours = d.total / 3600
+            let useHours = hours >= 3
+            let real = useHours ? Int(hours.rounded()) : Int(d.total / 60)
+            let unit = useHours ? "hours" : "minutes"
+            GuessSlide(kicker: "Before we tell you", question: "How long do you think you listened \(d.periodName)?",
+                       options: Self.guessOptions(real).map { "\($0) \(unit)" }, correct: "\(real) \(unit)",
+                       reveal: { right in right ? "Spot on. You know yourself." : "It was \(real) \(unit)." },
+                       answered: binding(.guessTime))
+        case .guessArtist:
+            let names = Array(d.topArtists.prefix(4).map(\.artist.name))
+            GuessSlide(kicker: "Guess first", question: "Who was your top artist \(d.periodName)?",
+                       options: names.shuffled(), correct: names.first ?? "",
+                       reveal: { right in right ? "Of course it was." : "Not quite. Here's who it was." },
+                       answered: binding(.guessArtist))
         case .minutes: MinutesSlide(data: d)
         case .biggestDay: BiggestDaySlide(data: d)
-        case .quiz: QuizSlide(data: d, answered: $quizAnswered)
-        case .topArtist: TopArtistSlide(data: d)
-        case .topSongs: TopSongsSlide(data: d)
-        case .genres: GenresSlide(data: d)
+        case .quiz: QuizSlide(data: d, answered: binding(.quiz))
+        case .topArtist: TopArtistSlide(data: d) { openReceipt(d.receipt(artist: $0)) }
+        case .topSongs: TopSongsSlide(data: d) { openReceipt(d.receipt(song: $0)) }
+        case .genres: GenresSlide(data: d, playing: playingGenre) { playGenre($0) }
         case .discoveries: DiscoveriesSlide(data: d)
-        case .clock: ClockSlide(data: d, ink: theme.ink)
-        case .personality: PersonalitySlide(data: d)
+        case .clock: ClockSlide(data: d, ink: ink)
+        case .soundStatus: SoundStatusSlide(data: d)
+        case .place: PlaceSlide(data: d)
         case .timeMachine: TimeMachineSlide(data: d)
         case .streak: StreakSlide(data: d)
+        case .years: YearsSlide(data: d)
         case .journey: JourneySlide(data: d)
         case .obsessed: FactSlide(kicker: "Obsessed", fact: d.binge, big: { "\($0.value) times in a row" },
                                   line: { "You played \($0.title) by \($0.artist) back to back, \($0.value) times." })
@@ -270,19 +345,40 @@ struct WrappedView: View {
                                  line: { "You skipped it \($0.value) times. It's not the song. Okay, maybe it's the song." })
         case .compare: CompareSlide(data: d)
         case .whereItBegan: FactSlide(kicker: "Where it began", fact: d.firstSong, big: { $0.title },
-                                      line: { _ in "Your very first song in Tunes\(d.firstDate.map { ", on \($0.formatted(date: .long, time: .omitted))" } ?? ""). Look how far you've come." })
+                                      line: { _ in "Your very first song in Tunes\(d.firstDate.map { ", on \(Fmt.day($0))" } ?? ""). Look how far you've come." })
         case .frontToBack: FrontToBackSlide(data: d)
         case .summary: SummarySlide(data: d) { setPaused(true); showShare = true }
         }
+    }
+
+    private func binding(_ s: WrappedSlide) -> Binding<Bool> {
+        Binding(get: { answered.contains(s) }, set: { if $0 { answered.insert(s) } else { answered.remove(s) } })
+    }
+
+    /// The real answer plus two believable wrong ones, in a mixed order.
+    static func guessOptions(_ real: Int) -> [Int] {
+        func nice(_ v: Double) -> Int {
+            let x = max(1, Int(v.rounded()))
+            if x >= 100 { return (x / 10) * 10 }
+            if x >= 20 { return (x / 5) * 5 }
+            return x
+        }
+        var opts = [real]
+        for f in [0.62, 1.48, 0.8, 1.25] where opts.count < 3 {
+            let v = nice(Double(real) * f)
+            if !opts.contains(v) && v != real { opts.append(v) }
+        }
+        while opts.count < 3 { opts.append((opts.max() ?? 1) + 3) }
+        return opts.shuffled()
     }
 
     private var progressBars: some View {
         HStack(spacing: 4) {
             ForEach(slides.indices, id: \.self) { i in
                 GeometryReader { geo in
-                    Capsule().fill(theme.ink.opacity(0.3))
+                    Capsule().fill(ink.opacity(0.3))
                         .overlay(alignment: .leading) {
-                            Capsule().fill(theme.ink)
+                            Capsule().fill(ink)
                                 .frame(width: geo.size.width * (i < index ? 1 : (i == index ? progress : 0)))
                         }
                 }
@@ -296,12 +392,18 @@ struct WrappedView: View {
     private var pressGesture: some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { _ in
+                guard receipt == nil, !pickerOpen else { return }
                 if pressStart == nil {
                     pressStart = .now
                     setPaused(true)
                 }
             }
             .onEnded { v in
+                if pickerOpen {
+                    withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { pickerOpen = false }
+                    return
+                }
+                guard receipt == nil else { return }
                 let held = Date.now.timeIntervalSince(pressStart ?? .now)
                 pressStart = nil
                 if !showShare { setPaused(false) }
@@ -325,8 +427,8 @@ struct WrappedView: View {
     private func tick() async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(33))
-            guard data != nil, !paused, !showShare else { continue }
-            if slide == .quiz && !quizAnswered { continue }
+            guard data != nil, !paused, !showShare, receipt == nil, !pickerOpen else { continue }
+            if slide.waitsForAnswer && !answered.contains(slide) { continue }
             if slide == .summary && progress >= 1 { continue }
             progress = min(1, progress + 0.033 / slide.duration)
             if progress >= 1 && slide != .summary { go(1) }
@@ -338,10 +440,12 @@ struct WrappedView: View {
         if target < 0 { progress = 0; return }
         if target >= slides.count { close(); return }
         forward = step > 0
+        pickerOpen = false
         withAnimation(.spring(response: 0.55, dampingFraction: 0.86)) {
             index = target
             progress = 0
         }
+        playingGenre = nil
         app.haptic(.selection)
         playSong()
     }
@@ -351,37 +455,107 @@ struct WrappedView: View {
         dismiss()
     }
 
+    private func openReceipt(_ r: WrappedData.Receipt) {
+        setPaused(true)
+        app.haptic(.light)
+        withAnimation(.spring(response: 0.5, dampingFraction: 0.82)) { receipt = r }
+    }
+
     private func load(_ r: StatsRange) {
         range = r
         let d = WrappedData(range: r, stats: app.stats, interval: request?.interval, name: request?.name, previousName: request?.previousName)
         data = d
-        var list: [WrappedSlide] = [.intro, .minutes]
-        if d.firstSong != nil { list.append(.whereItBegan) }
-        if d.biggest != nil { list.append(.biggestDay) }
-        if d.topSongs.count >= 4 { list.append(.quiz) }
-        if !d.topArtists.isEmpty { list.append(.topArtist) }
-        if !d.topSongs.isEmpty { list.append(.topSongs) }
-        if d.journey.compactMap(\.rank).count >= 3 { list.append(.journey) }
-        if d.binge != nil { list.append(.obsessed) }
-        if !d.genres.isEmpty { list.append(.genres) }
-        if !d.discoveries.isEmpty { list.append(.discoveries) }
-        if !d.albumsDone.isEmpty { list.append(.frontToBack) }
-        if d.rideOrDie != nil { list.append(.rideOrDie) }
-        if d.total > 0 { list.append(contentsOf: [.clock, .personality]) }
-        if d.comeback != nil { list.append(.comeback) }
-        if d.averageYear != nil { list.append(.timeMachine) }
-        if d.streak.days >= 2 { list.append(.streak) }
-        if d.previousTotal > 0 { list.append(.compare) }
-        if d.skipped != nil { list.append(.skipped) }
-        list.append(.summary)
-        slides = list
-        quizAnswered = false
+        slides = Self.slides(for: d)
+        index = 0
+        progress = 0
+        answered = []
+        if choice == nil && palettes.isEmpty { style = WrappedStyle.allCases.randomElement() ?? .classic }
+        pickPalettes()
         pickSongs(random: false)
         playSong()
     }
 
+    /// Which slides each period gets: a week stays short, all time looks at the big picture.
+    static func slides(for d: WrappedData) -> [WrappedSlide] {
+        var list: [WrappedSlide] = [.intro]
+        let short = d.isShort
+        let all = d.range == .all && d.customName == nil
+        let year = d.range == .year && d.customName == nil
+        func add(_ s: WrappedSlide, _ ok: Bool) { if ok { list.append(s) } }
+        if all {
+            add(.whereItBegan, d.firstSong != nil)
+        } else {
+            add(.introTrack, !short && d.introTrack != nil)
+        }
+        add(.guessTime, d.total >= 600)
+        list.append(.minutes)
+        add(.biggestDay, d.biggest != nil)
+        add(.quiz, !short && d.topSongs.count >= 4)
+        add(.guessArtist, !short && d.topArtists.count >= 4)
+        add(.topArtist, !d.topArtists.isEmpty)
+        add(.topSongs, !d.topSongs.isEmpty)
+        add(.journey, !short && !all && d.journey.compactMap(\.rank).count >= 3)
+        add(.obsessed, !short && d.binge != nil)
+        add(.genres, !short && !d.genres.isEmpty)
+        add(.discoveries, !short && !all && !d.discoveries.isEmpty)
+        add(.frontToBack, !short && !d.albumsDone.isEmpty)
+        add(.rideOrDie, !short && d.rideOrDie != nil)
+        add(.clock, !all && d.total > 0)
+        add(.soundStatus, !short && d.soundStatus != nil)
+        add(.place, (year || all) && d.place != nil)
+        add(.comeback, !short && d.comeback != nil)
+        add(.timeMachine, (year || all) && d.averageYear != nil)
+        add(.streak, (year || all) && d.streak.days >= 2)
+        add(.years, all && d.years.count >= 2)
+        add(.compare, !all && d.previousTotal > 0)
+        add(.skipped, !short && d.skipped != nil)
+        list.append(.summary)
+        return list
+    }
+
+    /// Mood slides keep their colors in every theme; the rest get a random variation, never the same twice in a row.
+    private func pickPalettes() {
+        guard let d = data else { return }
+        let vars = style.variations
+        var out: [WPalette] = []
+        var last = -1
+        for s in slides {
+            if let mood = Self.mood(s, d) {
+                out.append(style.palette(for: mood))
+                continue
+            }
+            var i = Int.random(in: 0..<vars.count)
+            if vars.count > 1 && i == last { i = (i + 1 + Int.random(in: 0..<(vars.count - 1))) % vars.count }
+            last = i
+            out.append(vars[i])
+        }
+        palettes = out
+    }
+
+    private static func mood(_ s: WrappedSlide, _ d: WrappedData) -> WMood? {
+        switch s {
+        case .soundStatus: d.soundStatus?.kind == .romantic ? .romantic : nil
+        case .timeMachine, .years: .violet
+        case .guessTime, .guessArtist: .gold
+        case .place: .night
+        default: nil
+        }
+    }
+
+    private func setStyle(_ s: WrappedStyle?) {
+        choice = s
+        withAnimation(.easeInOut(duration: 0.6)) {
+            style = s ?? WrappedStyle.allCases.filter { $0 != style }.randomElement() ?? .classic
+            pickPalettes()
+        }
+        app.haptic(.light)
+    }
+
     private func remix() {
-        withAnimation(.easeInOut(duration: 0.6)) { themeOffset = (themeOffset + 1 + Int.random(in: 0..<3)) % WrappedTheme.all.count }
+        withAnimation(.easeInOut(duration: 0.6)) {
+            if choice == nil { style = WrappedStyle.allCases.filter { $0 != style }.randomElement() ?? style }
+            pickPalettes()
+        }
         pickSongs(random: true)
         playSong()
         app.haptic(.medium)
@@ -390,6 +564,20 @@ struct WrappedView: View {
     private func playSong() {
         let id = songFor[slide]
         app.wrappedAudio.play(id.flatMap { app.library.entry($0) })
+    }
+
+    /// Tapping a genre plays your top song in it.
+    private func playGenre(_ name: String) {
+        guard let d = data else { return }
+        let lib = app.library
+        let ids = d.topSongs.map(\.songID) + d.records.map(\.songID)
+        guard let id = ids.first(where: { id in lib.isDownloaded(id) && d.records.contains { $0.songID == id && $0.genre == name } }) else {
+            app.show("No downloaded \(name) songs to play")
+            return
+        }
+        playingGenre = name
+        app.wrappedAudio.play(lib.entry(id))
+        app.haptic(.light)
     }
 
     /// One song per slide, each relevant to what's on screen, never the same twice.
@@ -414,9 +602,12 @@ struct WrappedView: View {
         // The #1 song is saved for the top songs reveal, so the quiz isn't spoiled.
         if let first = top.first { used.insert(first); map[.topSongs] = first }
         take(.intro, Array(top.dropFirst(4).prefix(8)))
+        take(.introTrack, [d.introTrack?.record.songID].compactMap { $0 })
+        take(.guessTime, Array(top.dropFirst(6).prefix(6)))
         take(.minutes, Array(top.dropFirst(1).prefix(2)))
         take(.biggestDay, [d.biggest?.topSong?.songID].compactMap { $0 })
         take(.quiz, Array(top.dropFirst(8)))
+        take(.guessArtist, Array(top.dropFirst(10)))
         if let a = d.topArtists.first { take(.topArtist, songs(byArtist: a.artist.id)) }
         if let g = d.genres.first {
             take(.genres, d.records.filter { $0.genre == g.name }.map(\.songID))
@@ -424,8 +615,10 @@ struct WrappedView: View {
         if let a = d.discoveries.first { take(.discoveries, songs(byArtist: a.artist.id)) }
         let cal = Calendar.current
         take(.clock, d.records.filter { cal.component(.hour, from: $0.start) == d.peakHour }.map(\.songID))
-        take(.personality, Array(top.prefix(12)))
+        take(.soundStatus, Array(top.prefix(3)))
+        take(.place, d.place?.songs.map(\.songID) ?? [])
         take(.timeMachine, [d.oldest?.songID].compactMap { $0 })
+        take(.years, Array(top.dropFirst(2).prefix(6)))
         take(.streak, Array(top.dropFirst(2)))
         take(.obsessed, [d.binge?.songID].compactMap { $0 })
         take(.whereItBegan, [d.firstSong?.songID].compactMap { $0 })
@@ -482,47 +675,199 @@ extension View {
     fileprivate func appear(_ delay: Double) -> some View { modifier(Appear(delay: delay)) }
 }
 
+/// The small heading above each slide, in the theme's style.
 private struct Kicker: View {
     let text: String
-    var body: some View { Text(text.uppercased()).font(.subheadline.weight(.heavy)).tracking(1.4).opacity(0.8) }
+    @Environment(\.wrapped) private var w
+
+    var body: some View {
+        let t = w.style.type
+        let label = Text(text.uppercased())
+            .font(WrappedFonts.font(t.kicker, size: t.kickerSize, weight: t.kickerWeight))
+            .tracking(w.style == .arcade ? 0.5 : 1.6)
+        switch w.style {
+        case .collage:
+            label.foregroundStyle(w.palette.bg)
+                .padding(.horizontal, 9).padding(.vertical, 5)
+                .background(w.palette.ink)
+                .rotationEffect(.degrees(-2))
+        case .drive:
+            label.foregroundStyle(w.palette.a).shadow(color: w.palette.a, radius: 8)
+        case .poster:
+            VStack(alignment: .leading, spacing: 6) {
+                Rectangle().frame(width: 40, height: 3)
+                label
+            }
+        case .editorial, .riso, .arcade:
+            label.foregroundStyle(w.palette.a)
+        default:
+            label.opacity(0.8)
+        }
+    }
 }
 
+/// Big display text in the theme's display font: misprinted ink for Riso, neon glow for Night Drive.
 private struct Big: View {
     let text: String
     var size: CGFloat = 44
+    @Environment(\.wrapped) private var w
+
     var body: some View {
-        Text(text).font(.system(size: size, weight: .black, design: .rounded)).lineLimit(3).minimumScaleFactor(0.5)
+        let t = w.style.type
+        let shown = t.uppercase ? text.uppercased() : text
+        let base = Text(shown)
+            .font(WrappedFonts.font(t.display, size: size * t.displayScale, weight: t.displayWeight))
+            .tracking(t.tracking)
+            .lineSpacing(w.style == .arcade ? 8 : 0)
+            .lineLimit(w.style == .arcade ? 4 : 3)
+            .minimumScaleFactor(0.5)
+        switch w.style {
+        case .riso:
+            base.foregroundStyle(w.palette.a)
+                .overlay(base.foregroundStyle(w.palette.b).offset(x: 3, y: 2).blendMode(.multiply).opacity(0.85))
+        case .drive:
+            base.foregroundStyle(.white)
+                .shadow(color: .white.opacity(0.8), radius: 3)
+                .shadow(color: w.palette.a, radius: 14)
+        case .arcade:
+            base.foregroundStyle(w.palette.a).shadow(color: w.palette.a.opacity(0.8), radius: 8)
+        default:
+            base
+        }
     }
+}
+
+/// Big numbers, in the theme's display font.
+private struct BigNumber: ViewModifier {
+    let size: CGFloat
+    @Environment(\.wrapped) private var w
+    func body(content: Content) -> some View {
+        let t = w.style.type
+        content.font(WrappedFonts.font(t.display, size: size * t.displayScale, weight: t.displayWeight))
+    }
+}
+
+extension View {
+    fileprivate func wDisplay(_ size: CGFloat) -> some View { modifier(BigNumber(size: size)) }
 }
 
 private struct IntroSlide: View {
     let data: WrappedData
     let range: StatsRange
+    let choice: WrappedStyle?
+    let style: WrappedStyle
+    @Binding var pickerOpen: Bool
     let pick: (StatsRange) -> Void
+    let pickStyle: (WrappedStyle?) -> Void
     @Environment(AppModel.self) private var app
+    @Environment(\.wrapped) private var w
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Spacer()
             Kicker(text: app.prefs.displayName.isEmpty ? "Hey you" : "Hey \(app.prefs.displayName)").appear(0.1)
             Big(text: "Let's look back at \(data.periodName).", size: 46).appear(0.25)
-            Text("Tap to go on. Hold to pause.").opacity(0.8).appear(0.45)
+            Text("Tap to go on. Hold to pause.").wFont(.body).opacity(0.8).appear(0.45)
             Spacer()
-            HStack(spacing: 8) {
-                ForEach([StatsRange.month, .year, .all]) { r in
-                    Button { pick(r) } label: {
-                        Text(r == .month ? "30 days" : (r == .year ? "This year" : "All time"))
-                            .font(.subheadline.weight(.bold))
-                            .padding(.horizontal, 14).frame(height: 36)
-                            .background(r == range ? AnyShapeStyle(.white.opacity(0.9)) : AnyShapeStyle(.white.opacity(0.18)), in: Capsule())
-                            .foregroundStyle(r == range ? Color.black : Color.white)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach([StatsRange.week, .month, .year, .all]) { r in
+                        Button { pick(r) } label: {
+                            Text(r == .week ? "7 days" : (r == .month ? "30 days" : (r == .year ? "This year" : "All time")))
+                                .wFont(.subheadline, weight: 700)
+                                .padding(.horizontal, 14).frame(height: 38)
+                                .background(r == range ? AnyShapeStyle(.primary) : AnyShapeStyle(.quaternary), in: Capsule())
+                                .foregroundStyle(r == range ? w.palette.bg : w.palette.ink)
+                        }
+                        .buttonStyle(PressStyle())
                     }
-                    .buttonStyle(PressStyle())
                 }
             }
             .appear(0.6)
+            ThemePicker(choice: choice, style: style, open: $pickerOpen, pick: pickStyle)
+                .appear(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// "Theme: Random" on the first slide. Tap it for a scrollable list of every theme.
+private struct ThemePicker: View {
+    let choice: WrappedStyle?
+    let style: WrappedStyle
+    @Binding var open: Bool
+    let pick: (WrappedStyle?) -> Void
+    @Environment(\.wrapped) private var w
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { open.toggle() }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "paintpalette.fill")
+                    Text("Theme").wFont(.subheadline, weight: 600).opacity(0.75)
+                    Text(choice == nil ? "Random · \(style.title)" : style.title).wFont(.subheadline, weight: 700).lineLimit(1)
+                    Spacer()
+                    Image(systemName: "chevron.down").font(.caption.weight(.bold)).rotationEffect(.degrees(open ? 180 : 0))
+                }
+                .padding(.horizontal, 14).frame(height: 46)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            .buttonStyle(PressStyle())
+            if open {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 4) {
+                        row(nil)
+                        header("General")
+                        ForEach(WrappedStyle.allCases.filter(\.isGeneral)) { row($0) }
+                        header("Stylized")
+                        ForEach(WrappedStyle.allCases.filter { !$0.isGeneral }) { row($0) }
+                    }
+                    .padding(8)
+                }
+                .frame(maxHeight: 300)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+    }
+
+    private func header(_ t: String) -> some View {
+        Text(t.uppercased()).wFont(.caption2, weight: 700).opacity(0.6).padding(.top, 8).padding(.leading, 6)
+    }
+
+    private func row(_ s: WrappedStyle?) -> some View {
+        let selected = s == choice
+        return Button {
+            pick(s)
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { open = false }
+        } label: {
+            HStack(spacing: 12) {
+                SwiftUI.Group {
+                    if let s {
+                        WrappedStyleBackground(look: WrappedLook(style: s, palette: s.variations[0]), still: !selected)
+                    } else {
+                        ZStack {
+                            LinearGradient(colors: [Color(hex: "#F472B6"), Color(hex: "#60A5FA"), Color(hex: "#FACC15")], startPoint: .topLeading, endPoint: .bottomTrailing)
+                            Image(systemName: "shuffle").font(.headline).foregroundStyle(.white)
+                        }
+                    }
+                }
+                .frame(width: 44, height: 44)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(s?.title ?? "Random").wFont(.headline)
+                    Text(s?.blurb ?? "A different theme every time").wFont(.caption).opacity(0.7).lineLimit(1)
+                }
+                Spacer()
+                if selected { Image(systemName: "checkmark").font(.headline) }
+            }
+            .padding(6)
+            .background(selected ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -535,12 +880,12 @@ private struct MinutesSlide: View {
             Spacer()
             Kicker(text: "You listened for").appear(0.1)
             Text("\(value)")
-                .font(.system(size: 92, weight: .black, design: .rounded))
+                .wDisplay(92)
                 .contentTransition(.numericText(value: Double(value)))
                 .minimumScaleFactor(0.4).lineLimit(1)
             Big(text: "minutes", size: 40).appear(0.2)
             Text("That's \(Fmt.listening(data.total)) over \(data.daysListened) day\(data.daysListened == 1 ? "" : "s"), across \(data.songCount) songs.")
-                .font(.title3.weight(.semibold)).appear(1.4)
+                .wFont(.title3).appear(1.4)
             Spacer()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -558,13 +903,13 @@ private struct BiggestDaySlide: View {
             Kicker(text: "Your biggest day").appear(0.1)
             if let b = data.biggest {
                 Big(text: Fmt.day(b.day, weekday: true)).appear(0.25)
-                Text("\(Int(b.seconds / 60)) minutes of music in one day.").font(.title2.weight(.bold)).appear(0.5)
+                Text("\(Int(b.seconds / 60)) minutes of music in one day.").wFont(.title2).appear(0.5)
                 if let s = b.topSong {
                     HStack(spacing: 14) {
                         Artwork(url: s.artworkURL, local: Paths.songArtwork(s.songID), size: 64, seed: s.songID)
                         VStack(alignment: .leading) {
-                            Text("On repeat that day").font(.caption.weight(.bold)).opacity(0.75)
-                            Text(s.title).font(.headline)
+                            Text("On repeat that day").wFont(.caption, weight: 700).opacity(0.75)
+                            Text(s.title).wFont(.headline)
                             Text(s.artist.name).opacity(0.8)
                         }
                     }
@@ -597,8 +942,8 @@ private struct QuizSlide: View {
                     HStack(spacing: 12) {
                         Artwork(url: s.artworkURL, local: Paths.songArtwork(s.songID), size: 44, seed: s.songID)
                         VStack(alignment: .leading) {
-                            Text(s.title).font(.headline).lineLimit(1)
-                            Text(s.artist.name).font(.caption).opacity(0.8)
+                            Text(s.title).wFont(.headline).lineLimit(1)
+                            Text(s.artist.name).wFont(.caption).opacity(0.8)
                         }
                         Spacer()
                         if let picked {
@@ -610,7 +955,7 @@ private struct QuizSlide: View {
                         }
                     }
                     .padding(10)
-                    .background(.white.opacity(background(s)), in: RoundedRectangle(cornerRadius: 14))
+                    .background(.primary.opacity(background(s)), in: RoundedRectangle(cornerRadius: 14))
                     .scaleEffect(picked != nil && s.songID == data.topSongs.first?.songID ? 1.04 : 1)
                 }
                 .buttonStyle(PressStyle())
@@ -618,7 +963,7 @@ private struct QuizSlide: View {
             }
             if let picked {
                 Text(picked == data.topSongs.first?.songID ? "Nailed it. You know yourself." : "Not quite! Tap to see the full list.")
-                    .font(.headline).transition(.opacity)
+                    .wFont(.headline).transition(.opacity)
             }
             Spacer()
         }
@@ -637,6 +982,7 @@ private struct QuizSlide: View {
 
 private struct TopArtistSlide: View {
     let data: WrappedData
+    let receipt: (StatsStore.ArtistStat) -> Void
     @State private var spin = false
     var body: some View {
         VStack(spacing: 18) {
@@ -649,32 +995,57 @@ private struct TopArtistSlide: View {
                     .scaleEffect(spin ? 1 : 0.6)
                     .onAppear { withAnimation(.spring(response: 0.8, dampingFraction: 0.6).delay(0.2)) { spin = true } }
                 Big(text: a.artist.name).multilineTextAlignment(.center).appear(0.5)
-                Text("\(Fmt.listening(a.seconds)) together · \(Fmt.plural(a.plays, "play"))").font(.title3.weight(.semibold)).appear(0.7)
+                Text("\(Fmt.listening(a.seconds)) together · \(Fmt.plural(a.plays, "play"))").wFont(.title3).appear(0.7)
                 if data.total > 0 {
-                    Text("That's \(max(1, Int(a.seconds / data.total * 100)))% of everything you played.").opacity(0.85).appear(0.9)
+                    Text("That's \(max(1, Int(a.seconds / data.total * 100)))% of everything you played.").wFont(.body).opacity(0.85).appear(0.9)
                 }
             }
             Spacer()
         }
         .frame(maxWidth: .infinity)
+        .overlay(alignment: .bottomTrailing) {
+            if let a = data.topArtists.first { ReceiptButton { receipt(a) }.appear(1.1) }
+        }
+    }
+}
+
+/// The little receipt icon in the corner: opens a Listening Receipt.
+private struct ReceiptButton: View {
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "scroll")
+                .font(.system(size: 18, weight: .semibold))
+                .frame(width: 46, height: 46)
+                .background(.quaternary, in: Circle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel("Listening receipt")
     }
 }
 
 private struct TopSongsSlide: View {
     let data: WrappedData
+    let receipt: (StatsStore.SongStat) -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Spacer()
             Kicker(text: "Your top songs").appear(0.1)
+            Text("Tap a song for its receipt").wFont(.caption, weight: 600).opacity(0.65).appear(0.15)
             ForEach(Array(data.topSongs.prefix(5).enumerated()), id: \.element.id) { i, s in
+                Button { receipt(s) } label: {
                 HStack(spacing: 12) {
-                    Text("\(i + 1)").font(.system(size: i == 0 ? 40 : 28, weight: .black, design: .rounded)).frame(width: 40)
+                    Text("\(i + 1)").wDisplay(i == 0 ? 40 : 28).frame(width: 40)
                     Artwork(url: s.artworkURL, local: Paths.songArtwork(s.songID), size: i == 0 ? 72 : 52, seed: s.songID)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(s.title).font(i == 0 ? .title3.weight(.heavy) : .headline).lineLimit(1)
-                        Text("\(s.artist.name) · \(Fmt.plural(s.plays, "play"))").font(.caption).opacity(0.8).lineLimit(1)
+                        Text(s.title).wFont(i == 0 ? .title3 : .headline, weight: i == 0 ? 800 : nil).lineLimit(1)
+                        Text("\(s.artist.name) · \(Fmt.plural(s.plays, "play"))").wFont(.caption).opacity(0.8).lineLimit(1)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
                 .appear(0.25 + Double(4 - i) * 0.25)
             }
             Spacer()
@@ -685,23 +1056,36 @@ private struct TopSongsSlide: View {
 
 private struct GenresSlide: View {
     let data: WrappedData
+    let playing: String?
+    let play: (String) -> Void
     @State private var grow = false
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Spacer()
             Kicker(text: "Your sound").appear(0.1)
             if let g = data.genres.first { Big(text: g.name).appear(0.2) }
+            Text("Tap one to hear it").wFont(.caption, weight: 600).opacity(0.65).appear(0.25)
             ForEach(Array(data.genres.enumerated()), id: \.offset) { i, g in
+                Button { play(g.name) } label: {
                 VStack(alignment: .leading, spacing: 5) {
-                    HStack { Text(g.name).font(.headline); Spacer(); Text("\(Int(g.share * 100))%").font(.headline.monospacedDigit()) }
+                    HStack {
+                        Image(systemName: playing == g.name ? "speaker.wave.2.fill" : "play.circle.fill")
+                            .symbolEffect(.variableColor.iterative, isActive: playing == g.name)
+                        Text(g.name).wFont(.headline)
+                        Spacer()
+                        Text("\(Int(g.share * 100))%").wFont(.headline).monospacedDigit()
+                    }
                     GeometryReader { geo in
-                        Capsule().fill(.white.opacity(0.2))
+                        Capsule().fill(.quaternary)
                             .overlay(alignment: .leading) {
-                                Capsule().fill(.white.opacity(0.9)).frame(width: grow ? geo.size.width * g.share : 0)
+                                Capsule().fill(.primary).frame(width: grow ? geo.size.width * g.share : 0)
                             }
                     }
                     .frame(height: 10)
                 }
+                .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
                 .appear(0.3 + Double(i) * 0.12)
             }
             Spacer()
@@ -722,8 +1106,8 @@ private struct DiscoveriesSlide: View {
                 HStack(spacing: 12) {
                     a.artist.picture(52)
                     VStack(alignment: .leading) {
-                        Text(a.artist.name).font(.headline)
-                        Text(Fmt.listening(a.seconds)).font(.caption).opacity(0.8)
+                        Text(a.artist.name).wFont(.headline)
+                        Text(Fmt.listening(a.seconds)).wFont(.caption).opacity(0.8)
                     }
                 }
                 .appear(0.4 + Double(i) * 0.12)
@@ -764,8 +1148,8 @@ private struct ClockSlide: View {
                         .rotationEffect(.degrees(Double(h) / 24 * 360))
                 }
                 VStack {
-                    Text(String(format: "%02d:00", data.peakHour)).font(.system(size: 30, weight: .black, design: .rounded))
-                    Text("peak hour").font(.caption.weight(.bold)).opacity(0.75)
+                    Text(String(format: "%02d:00", data.peakHour)).wDisplay(30)
+                    Text("peak hour").wFont(.caption, weight: 700).opacity(0.75)
                 }
             }
             .frame(width: 300, height: 300)
@@ -777,27 +1161,6 @@ private struct ClockSlide: View {
     }
 }
 
-private struct PersonalitySlide: View {
-    let data: WrappedData
-    @State private var pop = false
-    var body: some View {
-        VStack(spacing: 18) {
-            Spacer()
-            Kicker(text: "Your listening personality").appear(0.1)
-            Image(systemName: data.personality.icon)
-                .font(.system(size: 110))
-                .scaleEffect(pop ? 1 : 0.2)
-                .rotationEffect(.degrees(pop ? 0 : -40))
-                .symbolEffect(.bounce, value: pop)
-            Big(text: data.personality.title).multilineTextAlignment(.center).appear(0.5)
-            Text(data.personality.blurb).font(.title3.weight(.semibold)).multilineTextAlignment(.center).appear(0.7)
-            Spacer()
-        }
-        .frame(maxWidth: .infinity)
-        .onAppear { withAnimation(.spring(response: 0.7, dampingFraction: 0.55).delay(0.25)) { pop = true } }
-    }
-}
-
 private struct TimeMachineSlide: View {
     let data: WrappedData
     @State private var year = 2026
@@ -805,12 +1168,12 @@ private struct TimeMachineSlide: View {
         VStack(alignment: .leading, spacing: 16) {
             Spacer()
             Kicker(text: "Time machine").appear(0.1)
-            Text("Your music's average year").font(.title3.weight(.semibold)).appear(0.2)
+            Text("Your music's average year").wFont(.title3).appear(0.2)
             Text(String(year))
-                .font(.system(size: 96, weight: .black, design: .rounded))
+                .wDisplay(96)
                 .contentTransition(.numericText(value: Double(year)))
             if let o = data.oldest, let y = o.releaseYear {
-                Text("Oldest favorite: \(o.title) by \(o.artist.name), from \(String(y)).").font(.headline).appear(1.4)
+                Text("Oldest favorite: \(o.title) by \(o.artist.name), from \(String(y)).").wFont(.headline).appear(1.4)
             }
             Spacer()
         }
@@ -831,16 +1194,16 @@ private struct StreakSlide: View {
             Kicker(text: "Longest streak").appear(0.1)
             Big(text: "\(Fmt.plural(data.streak.days, "day")) in a row", size: 48).appear(0.2)
             if let s = data.streak.start {
-                Text("Starting \(Fmt.day(s)). Not a single day without music.").font(.title3.weight(.semibold)).appear(0.4)
+                Text("Starting \(Fmt.day(s)). Not a single day without music.").wFont(.title3).appear(0.4)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(22), spacing: 6), count: 10), alignment: .leading, spacing: 6) {
                 ForEach(0..<min(data.streak.days, 60), id: \.self) { i in
-                    RoundedRectangle(cornerRadius: 5).fill(.white.opacity(i < lit ? 0.95 : 0.18)).frame(width: 22, height: 22)
+                    RoundedRectangle(cornerRadius: 5).fill(.primary.opacity(i < lit ? 0.95 : 0.18)).frame(width: 22, height: 22)
                 }
             }
             .padding(.top, 8)
             if data.streak.days > 60 {
-                Text("+ \(Fmt.plural(data.streak.days - 60, "more day"))").font(.headline).opacity(lit >= 60 ? 0.85 : 0)
+                Text("+ \(Fmt.plural(data.streak.days - 60, "more day"))").wFont(.headline).opacity(lit >= 60 ? 0.85 : 0)
             }
             Spacer()
         }
@@ -857,37 +1220,38 @@ private struct StreakSlide: View {
 private struct SummarySlide: View {
     let data: WrappedData
     let share: () -> Void
+    @Environment(\.wrapped) private var w
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Spacer()
             Kicker(text: "That was \(data.periodName)").appear(0.1)
             HStack(alignment: .top, spacing: 20) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Top artists").font(.caption.weight(.heavy)).opacity(0.75)
+                    Text("Top artists").wFont(.caption, weight: 800).opacity(0.75)
                     ForEach(Array(data.topArtists.prefix(5).enumerated()), id: \.offset) { i, a in
-                        Text("\(i + 1) \(a.artist.name)").font(.subheadline.weight(.bold)).lineLimit(1)
+                        Text("\(i + 1) \(a.artist.name)").wFont(.subheadline, weight: 700).lineLimit(1)
                     }
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Top songs").font(.caption.weight(.heavy)).opacity(0.75)
+                    Text("Top songs").wFont(.caption, weight: 800).opacity(0.75)
                     ForEach(Array(data.topSongs.prefix(5).enumerated()), id: \.offset) { i, s in
-                        Text("\(i + 1) \(s.title)").font(.subheadline.weight(.bold)).lineLimit(1)
+                        Text("\(i + 1) \(s.title)").wFont(.subheadline, weight: 700).lineLimit(1)
                     }
                 }
             }
             .appear(0.25)
             HStack(spacing: 24) {
-                VStack(alignment: .leading) { Text("Minutes").font(.caption.weight(.heavy)).opacity(0.75); Text("\(Int(data.total / 60))").font(.title.weight(.black)) }
+                VStack(alignment: .leading) { Text("Minutes").wFont(.caption, weight: 800).opacity(0.75); Text("\(Int(data.total / 60))").wDisplay(28) }
                 if let g = data.genres.first {
-                    VStack(alignment: .leading) { Text("Top genre").font(.caption.weight(.heavy)).opacity(0.75); Text(g.name).font(.title2.weight(.black)).lineLimit(1) }
+                    VStack(alignment: .leading) { Text("Top genre").wFont(.caption, weight: 800).opacity(0.75); Text(g.name).wDisplay(22).lineLimit(1) }
                 }
             }
             .appear(0.45)
             Spacer()
             Button(action: share) {
                 Label("Share your Wrapped", systemImage: "square.and.arrow.up")
-                    .font(.headline).frame(maxWidth: .infinity).frame(height: 54)
-                    .background(.white, in: Capsule()).foregroundStyle(.black)
+                    .wFont(.headline).frame(maxWidth: .infinity).frame(height: 54)
+                    .background(w.palette.ink, in: Capsule()).foregroundStyle(w.palette.bg)
             }
             .buttonStyle(PressStyle())
             .appear(0.65)
@@ -917,7 +1281,7 @@ private struct FactSlide: View {
                     .rotationEffect(.degrees(-3))
                     .appear(0.3)
                 Big(text: big(f), size: 40).appear(0.5)
-                Text(line(f)).font(.title3.weight(.semibold)).appear(0.8)
+                Text(line(f)).wFont(.title3).appear(0.8)
             }
             Spacer()
             Spacer()
@@ -931,6 +1295,7 @@ private struct FactSlide: View {
 private struct JourneySlide: View {
     let data: WrappedData
     @State private var drawn: CGFloat = 0
+    @Environment(\.wrapped) private var wl
 
     /// What happened, in one sentence, from the real ranks.
     static func caption(_ ranks: [Int]) -> String {
@@ -950,7 +1315,7 @@ private struct JourneySlide: View {
             Spacer()
             Kicker(text: "Your #1's journey").appear(0.1)
             Big(text: data.topSongs.first?.title ?? "", size: 38).lineLimit(2).minimumScaleFactor(0.6).appear(0.3)
-            Text(Self.caption(points.map(\.rank))).font(.title3.weight(.semibold)).appear(0.5)
+            Text(Self.caption(points.map(\.rank))).wFont(.title3).appear(0.5)
             GeometryReader { g in
                 let left: CGFloat = 40, right: CGFloat = 16, top: CGFloat = 14, bottom: CGFloat = 14
                 let w = max(1, g.size.width - left - right), h = max(1, g.size.height - top - bottom)
@@ -965,7 +1330,7 @@ private struct JourneySlide: View {
                     ForEach([1, worst], id: \.self) { r in
                         Path { p in p.move(to: CGPoint(x: left, y: y(r))); p.addLine(to: CGPoint(x: left + w, y: y(r))) }
                             .stroke(style: StrokeStyle(lineWidth: 1, dash: [3, 5])).opacity(0.3)
-                        Text("#\(r)").font(.caption.weight(.heavy)).opacity(0.7)
+                        Text("#\(r)").wFont(.caption, weight: 800).opacity(0.7)
                             .position(x: 16, y: y(r))
                     }
                     // Soft fill under the line.
@@ -976,7 +1341,7 @@ private struct JourneySlide: View {
                             p.addLine(to: CGPoint(x: f.x, y: top + h))
                             p.closeSubpath()
                         }
-                            .fill(LinearGradient(colors: [.white.opacity(0.35), .white.opacity(0)], startPoint: .top, endPoint: .bottom))
+                            .fill(LinearGradient(colors: [wl.palette.ink.opacity(0.35), wl.palette.ink.opacity(0)], startPoint: .top, endPoint: .bottom))
                             .opacity(drawn >= 1 ? 1 : 0)
                     }
                     line.trim(from: 0, to: drawn)
@@ -986,8 +1351,8 @@ private struct JourneySlide: View {
                             Circle().frame(width: 10, height: 10).position(pts[pk]).transition(.scale)
                         }
                         if let last = pts.last {
-                            Circle().fill(.white).frame(width: 16, height: 16)
-                                .overlay(Circle().stroke(.white.opacity(0.4), lineWidth: 6).scaleEffect(1.6))
+                            Circle().fill(wl.palette.ink).frame(width: 16, height: 16)
+                                .overlay(Circle().stroke(wl.palette.ink.opacity(0.4), lineWidth: 6).scaleEffect(1.6))
                                 .position(last).transition(.scale)
                         }
                     }
@@ -1002,7 +1367,7 @@ private struct JourneySlide: View {
                     Spacer()
                     Text(Fmt.shortDate(l.date))
                 }
-                .font(.caption.weight(.bold)).opacity(0.7)
+                .wFont(.caption, weight: 700).opacity(0.7)
                 .padding(.leading, 40).padding(.trailing, 16)
                 .appear(0.7)
             }
@@ -1039,13 +1404,13 @@ private struct CompareSlide: View {
             Kicker(text: "Compared with \(data.previousName)").appear(0.1)
             Big(text: pct >= 0 ? "+\(pct)%" : "\(pct)%", size: 72).appear(0.3)
             Text(pct >= 5 ? "More music than before. You're on a roll." : pct <= -5 ? "A little quieter than before. That's okay." : "About the same as before. Steady.")
-                .font(.title3.weight(.semibold)).appear(0.5)
+                .wFont(.title3).appear(0.5)
             VStack(alignment: .leading, spacing: 10) {
                 row("Minutes", now: Int(data.total / 60), before: Int(data.previousTotal / 60))
                 row("Plays", now: data.plays, before: data.previousPlays)
             }
             .padding(18)
-            .background(.white.opacity(0.15), in: RoundedRectangle(cornerRadius: 18))
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 18))
             .appear(0.8)
             Spacer()
         }
@@ -1053,11 +1418,11 @@ private struct CompareSlide: View {
 
     private func row(_ label: String, now: Int, before: Int) -> some View {
         HStack {
-            Text(label).font(.headline)
+            Text(label).wFont(.headline)
             Spacer()
             Text("\(before)").opacity(0.6)
-            Image(systemName: "arrow.right").font(.caption.weight(.bold)).opacity(0.6)
-            Text("\(now)").font(.title3.weight(.heavy))
+            Image(systemName: "arrow.right").wFont(.caption, weight: 700).opacity(0.6)
+            Text("\(now)").wFont(.title3, weight: 800)
         }
     }
 }
@@ -1082,10 +1447,367 @@ private struct FrontToBackSlide: View {
                 }
             }
             Text(albums.count == 1 ? "You played \(albums[0].title) all the way through." : "You played these all the way through. Proper album listening.")
-                .font(.title3.weight(.semibold)).appear(1.2)
+                .wFont(.title3).appear(1.2)
             Spacer()
             Spacer()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+
+// MARK: - 2026 slides
+
+/// The first song of the period.
+private struct IntroTrackSlide: View {
+    let data: WrappedData
+    @State private var pulse = false
+    @Environment(\.wrapped) private var w
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Spacer()
+            Kicker(text: "Intro track").appear(0.1)
+            if let t = data.introTrack {
+                Text("Your first song of \(data.periodName) · \(Fmt.day(t.record.start)), \(t.record.start.formatted(date: .omitted, time: .shortened))")
+                    .wFont(.subheadline, weight: 600).opacity(0.8).appear(0.2)
+                HStack(spacing: 18) {
+                    Artwork(url: t.record.artworkURL, local: Paths.songArtwork(t.record.songID), size: 118, seed: t.record.songID)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .shadow(color: .black.opacity(0.4), radius: 24, y: 14)
+                        .scaleEffect(pulse ? 1.03 : 1)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Big(text: t.record.title, size: 40)
+                        Text(t.record.artist.name).wFont(.title3).opacity(0.8)
+                    }
+                }
+                .appear(0.35)
+                Text(t.again > 0 ? "The year started here." : "It all started here.")
+                    .wFont(.title2).appear(0.7)
+                if t.again > 0 {
+                    Text("And you came back to it \(Fmt.plural(t.again, "more time")).").wFont(.title3).opacity(0.7).appear(0.9)
+                }
+            }
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear { withAnimation(.easeInOut(duration: 0.5).repeatForever(autoreverses: true)) { pulse = true } }
+    }
+}
+
+/// Guess before the reveal: pick one, then the answer shows.
+private struct GuessSlide: View {
+    let kicker: String
+    let question: String
+    let options: [String]
+    let correct: String
+    let reveal: (Bool) -> String
+    @Binding var answered: Bool
+    @State private var picked: String?
+    /// The order is fixed the first time the slide shows, so the buttons don't move around.
+    @State private var shown: [String] = []
+    @Environment(\.wrapped) private var w
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Spacer()
+            Kicker(text: kicker).appear(0.1)
+            Big(text: question, size: 38).appear(0.2)
+            VStack(spacing: 10) {
+                ForEach(Array(shown.enumerated()), id: \.offset) { i, o in
+                    Button {
+                        guard picked == nil else { return }
+                        withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { picked = o; answered = true }
+                        AppModel.shared.haptic(o == correct ? .success : .warning)
+                    } label: {
+                        HStack {
+                            Text(o).wFont(.title3, weight: 800).lineLimit(1).minimumScaleFactor(0.7)
+                            Spacer()
+                            if picked != nil && o == correct { Image(systemName: "checkmark.circle.fill").font(.title2).transition(.scale) }
+                            else if picked == o { Image(systemName: "xmark.circle.fill").font(.title2).transition(.scale) }
+                        }
+                        .padding(.horizontal, 18).frame(height: 58)
+                        .background(fill(o), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .foregroundStyle(picked != nil && o == correct ? w.palette.bg : w.palette.ink)
+                        .scaleEffect(picked != nil && o == correct ? 1.03 : 1)
+                    }
+                    .buttonStyle(PressStyle())
+                    .appear(0.35 + Double(i) * 0.1)
+                }
+            }
+            if let picked {
+                Text(reveal(picked == correct)).wFont(.title3).transition(.opacity.combined(with: .move(edge: .bottom)))
+            } else {
+                Text("Tap one. The real answer comes next.").wFont(.subheadline).opacity(0.7).appear(0.7)
+            }
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear {
+            if shown.isEmpty { shown = options }
+            if answered && picked == nil { picked = correct }
+        }
+    }
+
+    private func fill(_ o: String) -> AnyShapeStyle {
+        guard let picked else { return AnyShapeStyle(.quaternary) }
+        if o == correct { return AnyShapeStyle(w.palette.ink) }
+        return o == picked ? AnyShapeStyle(.quinary) : AnyShapeStyle(.quaternary)
+    }
+}
+
+/// How you listen, as a relationship status.
+private struct SoundStatusSlide: View {
+    let data: WrappedData
+    @Environment(\.wrapped) private var w
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Spacer()
+            Kicker(text: "Your sound status").appear(0.1)
+            if let st = data.soundStatus {
+                Big(text: st.kind.rawValue, size: 58).appear(0.25)
+                Text(st.blurb).wFont(.title3).appear(0.45)
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(Array(st.reasons.enumerated()), id: \.offset) { i, r in
+                        HStack(alignment: .firstTextBaseline, spacing: 14) {
+                            Text(r.0).wDisplay(26).lineLimit(1).minimumScaleFactor(0.6).frame(minWidth: 70, alignment: .leading)
+                            Text(r.1).wFont(.subheadline).opacity(0.85)
+                        }
+                        .appear(0.7 + Double(i) * 0.15)
+                    }
+                }
+                .padding(.top, 6)
+                // All six, yours lit up.
+                FlowRow(items: WrappedData.SoundStatus.Kind.allCases.map(\.rawValue), selected: st.kind.rawValue)
+                    .padding(.top, 10)
+                    .appear(1.3)
+            }
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Little pills that wrap onto more lines.
+private struct FlowRow: View {
+    let items: [String]
+    let selected: String
+    @Environment(\.wrapped) private var w
+
+    var body: some View {
+        WrapLayout(spacing: 8) {
+            ForEach(items, id: \.self) { item in
+                Text(item).wFont(.subheadline, weight: 700)
+                    .padding(.horizontal, 13).padding(.vertical, 8)
+                    .background(item == selected ? AnyShapeStyle(w.palette.ink) : AnyShapeStyle(.clear), in: Capsule())
+                    .overlay(Capsule().stroke(.tertiary, lineWidth: item == selected ? 0 : 1.2))
+                    .foregroundStyle(item == selected ? w.palette.bg : w.palette.ink.opacity(0.7))
+            }
+        }
+    }
+}
+
+/// A simple wrapping row layout.
+private struct WrapLayout: Layout {
+    var spacing: CGFloat = 8
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 360
+        var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x + s.width > width && x > 0 { x = 0; y += rowH + spacing; rowH = 0 }
+            x += s.width + spacing
+            rowH = max(rowH, s.height)
+        }
+        return CGSize(width: width, height: y + rowH)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, rowH: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x + s.width > bounds.maxX && x > bounds.minX { x = bounds.minX; y += rowH + spacing; rowH = 0 }
+            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
+            x += s.width + spacing
+            rowH = max(rowH, s.height)
+        }
+    }
+}
+
+/// Where your music sounds like it's playing. The scene is drawn by the background.
+private struct PlaceSlide: View {
+    let data: WrappedData
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Spacer()
+            Spacer()
+            if let p = data.place {
+                Text("YOUR LISTENING PLACE").font(.system(size: 13, weight: .heavy)).tracking(2).foregroundStyle(Color(hex: "#7DD3FC")).appear(0.3)
+                Text(p.place.title).font(.system(size: 36, weight: .black)).lineLimit(3).minimumScaleFactor(0.6).appear(0.45)
+                Text(p.place.line + " This is where your music sounded like it was playing.").font(.system(size: 17)).opacity(0.85).appear(0.6)
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(p.songs.enumerated()), id: \.element.id) { i, s in
+                        HStack(spacing: 12) {
+                            Artwork(url: s.artworkURL, local: Paths.songArtwork(s.songID), size: 44, seed: s.songID)
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(s.title).font(.system(size: 16, weight: .bold)).lineLimit(1)
+                                Text(s.artist.name).font(.system(size: 13)).opacity(0.7).lineLimit(1)
+                            }
+                        }
+                        .appear(0.8 + Double(i) * 0.12)
+                    }
+                }
+                .padding(.top, 6)
+            }
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// All time: one row per year, its top artist, genre and hours.
+private struct YearsSlide: View {
+    let data: WrappedData
+    @State private var grow = false
+    @Environment(\.wrapped) private var w
+
+    var body: some View {
+        let rows = data.years
+        let maxH = max(rows.map(\.hours).max() ?? 1, 0.01)
+        VStack(alignment: .leading, spacing: 14) {
+            Spacer()
+            Kicker(text: "Time machine · All time").appear(0.1)
+            Big(text: "\(rows.count) years, \(rows.count) soundtracks.", size: 40).appear(0.25)
+            if let f = rows.first, let l = rows.last {
+                Text(f.artist == l.artist ? "\(l.artist) has been there from \(String(f.year)) to now." : "From \(f.artist) to \(l.artist).")
+                    .wFont(.title3).opacity(0.85).appear(0.4)
+            }
+            VStack(spacing: 14) {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
+                    let isLast = i == rows.count - 1
+                    HStack(alignment: .center, spacing: 14) {
+                        Text(String(r.year)).wDisplay(17).frame(width: 52, alignment: .leading)
+                            .foregroundStyle(isLast ? w.palette.a : w.palette.ink)
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text(r.artist).wFont(.headline).lineLimit(1)
+                                Spacer()
+                                Text([r.genre, "\(Int(r.hours.rounded())) h"].compactMap { $0 }.joined(separator: " · ")).wFont(.caption).opacity(0.7).lineLimit(1)
+                            }
+                            GeometryReader { g in
+                                Capsule().fill(.quaternary)
+                                    .overlay(alignment: .leading) {
+                                        Capsule().fill(isLast ? w.palette.a : w.palette.b).frame(width: grow ? g.size.width * r.hours / maxH : 0)
+                                    }
+                            }
+                            .frame(height: 8)
+                        }
+                    }
+                    .appear(0.5 + Double(i) * 0.12)
+                }
+            }
+            .padding(.top, 8)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear { withAnimation(.spring(response: 1.2, dampingFraction: 0.85).delay(0.7)) { grow = true } }
+    }
+}
+
+/// A Listening Receipt: a slightly tilted paper receipt that slides up.
+private struct ReceiptOverlay: View {
+    let receipt: WrappedData.Receipt
+    let close: () -> Void
+    @State private var shown = false
+    private let paper = Color(hex: "#FAFAF7")
+    private let ink = Color(hex: "#1C1917")
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(shown ? 0.45 : 0).ignoresSafeArea()
+                .onTapGesture { close() }
+            VStack(spacing: 12) {
+                VStack(spacing: 2) {
+                    Text("TUNES · RECEIPT").font(WrappedFonts.font(.jetBrainsMono, size: 13, weight: 800)).tracking(3)
+                    Text(Date.now.formatted(date: .abbreviated, time: .shortened).uppercased()).font(mono(10.5)).opacity(0.6)
+                }
+                dashed
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(receipt.title).font(WrappedFonts.font(.interTight, size: 24, weight: 900)).lineLimit(2)
+                    Text(receipt.subtitle).font(mono(12)).opacity(0.65)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                dashed
+                VStack(spacing: 4) {
+                    ForEach(Array(receipt.rows.enumerated()), id: \.offset) { _, r in
+                        HStack(alignment: .top) {
+                            Text(r.0.uppercased())
+                            Spacer(minLength: 12)
+                            Text(r.1).fontWeight(.heavy).multilineTextAlignment(.trailing).lineLimit(2)
+                        }
+                        .font(mono(12))
+                    }
+                }
+                dashed
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(receipt.binsTitle).font(mono(10.5)).opacity(0.65)
+                    let m = max(receipt.bins.map(\.1).max() ?? 1, 1)
+                    HStack(alignment: .bottom, spacing: 3) {
+                        ForEach(Array(receipt.bins.enumerated()), id: \.offset) { _, b in
+                            VStack(spacing: 3) {
+                                RoundedRectangle(cornerRadius: 1.5).fill(ink).frame(height: max(2, 60 * b.1 / m))
+                                Text(b.0).font(mono(8.5)).lineLimit(1).fixedSize()
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                    }
+                    .frame(height: 74, alignment: .bottom)
+                }
+                dashed
+                HStack { Text("TOTAL"); Spacer(); Text(receipt.total) }.font(WrappedFonts.font(.jetBrainsMono, size: 15, weight: 800))
+                HStack(spacing: 2) {
+                    ForEach(0..<44, id: \.self) { i in Rectangle().fill(ink).frame(width: CGFloat(1 + (i * 7) % 3), height: 32) }
+                }
+                Text("THANK YOU FOR LISTENING").font(mono(10.5)).opacity(0.6)
+            }
+            .foregroundStyle(ink)
+            .padding(.horizontal, 22).padding(.vertical, 24)
+            .background(paper)
+            .mask(ZigzagEdge())
+            .shadow(color: .black.opacity(0.4), radius: 30, y: 16)
+            .rotationEffect(.degrees(shown ? -2 : 4))
+            .offset(y: shown ? 0 : 700)
+            .padding(.horizontal, 30)
+            .onTapGesture { close() }
+        }
+        .onAppear { withAnimation(.spring(response: 0.6, dampingFraction: 0.78)) { shown = true } }
+    }
+
+    private func mono(_ size: CGFloat) -> Font { WrappedFonts.font(.jetBrainsMono, size: size, weight: 500) }
+    private var dashed: some View {
+        Line().stroke(style: StrokeStyle(lineWidth: 1.3, dash: [4, 3])).frame(height: 1).opacity(0.5)
+    }
+
+    private struct Line: Shape {
+        func path(in r: CGRect) -> Path { Path { p in p.move(to: CGPoint(x: 0, y: r.midY)); p.addLine(to: CGPoint(x: r.width, y: r.midY)) } }
+    }
+}
+
+/// A torn, zig-zag bottom edge for the receipt.
+private struct ZigzagEdge: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: .zero)
+        p.addLine(to: CGPoint(x: r.width, y: 0))
+        p.addLine(to: CGPoint(x: r.width, y: r.height - 6))
+        let teeth = Int(r.width / 12)
+        for i in stride(from: teeth, through: 0, by: -1) {
+            let x = r.width * CGFloat(i) / CGFloat(teeth)
+            p.addLine(to: CGPoint(x: x, y: i % 2 == 0 ? r.height - 6 : r.height))
+        }
+        p.closeSubpath()
+        return p
     }
 }
